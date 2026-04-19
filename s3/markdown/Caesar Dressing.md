@@ -14,7 +14,7 @@
 
 Link: https://www.onceuponachef.com/recipes/caesar-salad-dressing.html
 
-Category: Dips and Sauces
+Category: Dips And Sauces
 
 Servings: 8
 

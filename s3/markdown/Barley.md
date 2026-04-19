@@ -16,3 +16,10 @@ Make sure you buy pearled barley, which is white colored. Hulled barley is brown
 - add the barley and salt
 - reduce to simmer and simmer for 30 minutes
 - drain the remaining broth and serve
+
+Servings: 4
+
+Category: Sides
+
+Tags: Vegetarian
+
