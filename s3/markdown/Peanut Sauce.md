@@ -10,7 +10,7 @@
 - `2` g sriracha
 - `9` g rice wine vinegar
 - `33` g peanut Butter
-- `13` g brown sugar
+- `13` g brown sugar (optional, I usually leave out)
 - `1/8` tsp ground ginger
 
 ## Directions
