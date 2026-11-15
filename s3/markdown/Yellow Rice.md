@@ -2,15 +2,12 @@
 
 ## Ingredients
 
-- `18` oz water
+- `16` oz chicken broth
 - `1.41` oz Goya Sazon con azafron
-- `12` g better than bouillon no chicken
-- `1` cup peas
-- `310` g white rice
+- `200` g white rice
 
 ## Directions
 
-- add rice to mesh strainer and thoroughly rinse
 - add everything but rice to saucepan
 - bring to boil
 - add rice and cover, reduce heat to low
@@ -21,5 +18,5 @@ Servings: 4
 
 Category: Sides
 
-Tags: Mexican, Vegan
+Tags: Mexican
 
