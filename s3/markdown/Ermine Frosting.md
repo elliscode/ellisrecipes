@@ -2,9 +2,9 @@
 
 ## Ingredients
 
-- `40` g flour (use king arthur glutenn free for gluten free option)
+- `40` g flour (use king arthur gluten free for gluten free option)
 - `200` g white sugar
-- `240` g cup milk
+- `240` g milk
 - `2` sticks unsalted butter
 
 
@@ -76,7 +76,9 @@
 
 - `2` TBSP ube powder
 
-### 
+### Marshmallow Fluff
+
+- `4` oz marshmallow fluff
 
 ## Instructions
 
