@@ -2,8 +2,8 @@
 
 ## Ingredients
 
-- `2` cups all-purpose flour
-- `1` cup unsweetened cocoa powder
+- `2` cups (`240` g) all-purpose flour
+- `1` cup (`80` g) unsweetened cocoa powder
 - `1.5` tsp baking powder
 - `1` tsp baking soda
 - `1/2` tsp salt
