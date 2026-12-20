@@ -170,3 +170,8 @@ Pipfile.lock
 index.html
 
 *.zip
+
+# MCP server: real deployment values, and recipes release.sh is moving into s3/markdown/
+mcp/deploy/env.json
+mcp/deploy/local/
+/mcp-inbox/

@@ -1,0 +1,54 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OAuthTable",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:ACCOUNT_ID:table/ellisrecipes-mcp"
+    },
+    {
+      "Sid": "ListRecipes",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::daniel-townsend-ellisrecipes",
+      "Condition": { "StringLike": { "s3:prefix": "markdown/*" } }
+    },
+    {
+      "Sid": "ReadRecipes",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::daniel-townsend-ellisrecipes/markdown/*"
+    },
+    {
+      "Sid": "WriteRecipes",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::daniel-townsend-ellisrecipes/markdown/*.md",
+        "arn:aws:s3:::daniel-townsend-ellisrecipes/mcp-inbox/*.md"
+      ]
+    },
+    {
+      "Sid": "SendAuthorizationCodeSms",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:us-east-1:ACCOUNT_ID:YOUR-SMS-QUEUE-NAME"
+    },
+    {
+      "Sid": "ReadClientSecrets",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-1:ACCOUNT_ID:parameter/ellisrecipes-mcp/*"
+    },
+    {
+      "Sid": "Logs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": [
+        "arn:aws:logs:us-east-1:ACCOUNT_ID:log-group:/aws/lambda/ellisrecipes-mcp",
+        "arn:aws:logs:us-east-1:ACCOUNT_ID:log-group:/aws/lambda/ellisrecipes-mcp:*"
+      ]
+    }
+  ]
+}
