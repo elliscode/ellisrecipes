@@ -12,8 +12,13 @@ The format is what lambda/lambda_function.py (ellisrecipes-generate) parses:
 Each recipe is written twice: to markdown/, which triggers the site rebuild, and to
 mcp-inbox/, which release.sh pulls into the git repo. Without the inbox copy, the next
 `release.sh s` (an `aws s3 sync --delete`) would delete the recipe.
+
+An edit also writes mcp-inbox/<name>.sha256, the hash of the version it replaced. That is how
+collect_inbox.sh tells an edit of the version in git from a real conflict.
 """
 
+import difflib
+import hashlib
 import re
 import unicodedata
 from html import escape
@@ -162,7 +167,7 @@ def parse(markdown):
         )
 
     if problems:
-        raise RecipeError("invalid", "Not uploaded. Fix and try again:\n- " + "\n- ".join(dict.fromkeys(problems)))
+        raise RecipeError("invalid", "Not saved. Fix and try again:\n- " + "\n- ".join(dict.fromkeys(problems)))
 
     footer = [f"Servings: {servings}", f"Category: {category}"]
     if link:
@@ -184,17 +189,41 @@ def recipe_url(title, category):
     return f"{config.SITE_URL}/#{anchor}"
 
 
-def _find_existing(name):
-    """The key of a recipe with this file name, ignoring case, or None."""
+def _list_files():
+    """The file names of every recipe on the site."""
+    names = []
     kwargs = {"Bucket": config.BUCKET_NAME, "Prefix": MARKDOWN_PREFIX}
     while True:
         page = config.s3.list_objects_v2(**kwargs)
-        for item in page.get("Contents", []):
-            if item["Key"][len(MARKDOWN_PREFIX) :].casefold() == name.casefold():
-                return item["Key"]
+        names += [item["Key"][len(MARKDOWN_PREFIX) :] for item in page.get("Contents", [])]
         if not page.get("IsTruncated"):
-            return None
+            return [name for name in names if name.endswith(".md")]
         kwargs["ContinuationToken"] = page["NextContinuationToken"]
+
+
+def _match(name, files):
+    """The file with this name, ignoring case, or None."""
+    return next((f for f in files if f.casefold() == name.casefold()), None)
+
+
+def _suggest(title, files):
+    """Up to 8 recipe names that share a word with the title or are spelled like it, best first."""
+    wanted = title.casefold()
+    words = {w for w in re.findall(r"\w+", wanted) if len(w) > 2} - {"the", "and", "with", "recipe"}
+    scored = []
+    for name in (f.removesuffix(".md") for f in files):
+        name_words = set(re.findall(r"\w+", name.casefold()))
+        shared = len(words & name_words)
+        similarity = difflib.SequenceMatcher(None, wanted, name.casefold()).ratio()
+        if shared or similarity >= 0.6:
+            scored.append((-shared, len(name_words), -similarity, name))
+    return [name for *_, name in sorted(scored)[:8]]
+
+
+def _read(name):
+    """(content bytes, ETag) of a recipe on the site."""
+    response = config.s3.get_object(Bucket=config.BUCKET_NAME, Key=MARKDOWN_PREFIX + name)
+    return response["Body"].read(), response["ETag"]
 
 
 def _put(key, markdown, **kwargs):
@@ -210,8 +239,8 @@ def _put(key, markdown, **kwargs):
 def _already_exists(title):
     return RecipeError(
         "exists",
-        f"Not uploaded: a recipe called '{title}' already exists, and existing recipes can't be changed here. "
-        "Ask the user whether to upload it under a different title.",
+        f"Not uploaded: a recipe called '{title}' already exists. Ask the user whether to change that recipe "
+        "(get_recipe, then update_recipe) or upload this one under a different title.",
     )
 
 
@@ -226,10 +255,9 @@ def upload(markdown):
         "duplicate": False,
     }
 
-    existing = _find_existing(name)
+    existing = _match(name, _list_files())
     if existing:
-        current = config.s3.get_object(Bucket=config.BUCKET_NAME, Key=existing)["Body"].read()
-        if current == normalized.encode("utf-8"):
+        if _read(existing)[0] == normalized.encode("utf-8"):
             return {**result, "duplicate": True}  # a retried call
         raise _already_exists(title)
 
@@ -242,4 +270,100 @@ def upload(markdown):
             raise _already_exists(title) from e
         raise
     log("RECIPE_UPLOADED", file=name, category=category)
+    return result
+
+
+def _current_title(markdown, name):
+    """The title as the site shows it. A few old recipes have a title that differs from the file name."""
+    lines = markdown.lstrip("\ufeff").strip().splitlines()
+    return _check_title(lines[0], []) or name.removesuffix(".md") if lines else name.removesuffix(".md")
+
+
+def _current_url(markdown, title):
+    try:
+        return recipe_url(title, parse(markdown)[1])
+    except RecipeError:
+        return config.SITE_URL  # an old recipe that doesn't pass today's checks
+
+
+def get(title):
+    if not isinstance(title, str) or not title.strip():
+        raise RecipeError("empty", "title is required.")
+    title = title.strip()
+    files = _list_files()
+    name = _match(title, files) or _match(file_name(title), files)
+    if name is None:
+        suggestions = _suggest(title, files)
+        hint = (
+            f"The closest are: {'; '.join(suggestions)}. Use one if it is clearly what the user meant, otherwise ask."
+            if suggestions
+            else "Nothing similar was found. Ask the user for the recipe's name on the site."
+        )
+        raise RecipeError("not_found", f"There is no recipe called '{title}'. {hint}")
+    content, etag = _read(name)
+    markdown = content.decode("utf-8")
+    current_title = _current_title(markdown, name)
+    return {
+        "title": current_title,
+        "file": name,
+        "url": _current_url(markdown, current_title),
+        "version": etag.strip('"'),
+        "markdown": markdown,
+    }
+
+
+def _stale():
+    return RecipeError(
+        "stale",
+        "Not saved: the recipe has changed since you read it. Call get_recipe again and redo the edit on that version.",
+    )
+
+
+def update(name, markdown, version):
+    if not isinstance(name, str) or not isinstance(version, str) or not version.strip():
+        raise RecipeError("empty", "file and version are required: pass the values that get_recipe returned.")
+    title, category, normalized = parse(markdown)
+    existing = _match(name, _list_files())
+    if existing is None:
+        raise RecipeError("not_found", f"There is no recipe file '{name}'. Use the file value from get_recipe.")
+    name = existing
+
+    current, etag = _read(name)
+    current_title = _current_title(current.decode("utf-8"), name)
+    if file_name(title).casefold() != file_name(current_title).casefold():
+        raise RecipeError(
+            "renamed",
+            f"Not saved: recipes can't be renamed here. Keep the first line as '# {current_title}', and tell the "
+            "user the title can't be changed this way.",
+        )
+    new = normalized.encode("utf-8")
+    result = {
+        "status": "updated",
+        "title": title,
+        "file": name,
+        "url": recipe_url(title, category),
+        "unchanged": False,
+    }
+    # Before the version check, so that repeating a successful call succeeds.
+    if current in (new, markdown.encode("utf-8")):
+        return {**result, "status": "unchanged", "unchanged": True}
+    if etag.strip('"') != version.strip().strip('"'):
+        raise _stale()
+
+    # The first hash since the last release is the version git has, so later edits must not replace it.
+    try:
+        _put(f"{INBOX_PREFIX}{name.removesuffix('.md')}.sha256", hashlib.sha256(current).hexdigest(), IfNoneMatch="*")
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "PreconditionFailed":
+            raise
+    _put(INBOX_PREFIX + name, normalized)
+    try:
+        _put(MARKDOWN_PREFIX + name, normalized, IfMatch=etag)
+    except ClientError as e:
+        # The site didn't take the edit, so the inbox mustn't keep it, or the next release would publish it.
+        _put(INBOX_PREFIX + name, _read(name)[0].decode("utf-8"))
+        if e.response["Error"]["Code"] in ("PreconditionFailed", "ConditionalRequestConflict"):
+            raise _stale() from e
+        raise
+    log("RECIPE_UPDATED", file=name, category=category)
     return result

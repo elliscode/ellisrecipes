@@ -1,9 +1,14 @@
 import glob
+import hashlib
 import importlib.util
 import os
 import pathlib
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
 import fakes
 from fakes import get_tokens, json_body, mcp, request
@@ -201,17 +206,225 @@ class UploadTest(unittest.TestCase):
         result = json_body(mcp(message, self.token))["result"]
         self.assertEqual(result["protocolVersion"], "2025-11-25")
         tools = json_body(mcp({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, self.token))["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["upload_recipe"])
+        self.assertEqual([t["name"] for t in tools], ["upload_recipe", "get_recipe", "update_recipe"])
         notification = mcp({"jsonrpc": "2.0", "method": "notifications/initialized"}, self.token)
         self.assertEqual(notification["statusCode"], 202)
         self.assertEqual(request("GET", "/mcp")["statusCode"], 405)
 
     def test_example_in_tool_description_is_valid(self):
-        from recipes_mcp.mcp import UPLOAD_RECIPE_TOOL
+        from recipes_mcp.mcp import UPDATE_RECIPE_TOOL, UPLOAD_RECIPE_TOOL
 
-        description = UPLOAD_RECIPE_TOOL["description"]
-        example = description[description.index("# Meatballs") : description.index("Rules:")]
-        self.assertEqual(recipes.parse(example)[0], "Meatballs")
+        for tool in (UPLOAD_RECIPE_TOOL, UPDATE_RECIPE_TOOL):
+            description = tool["description"]
+            example = description[description.index("# Meatballs") : description.index("Rules:")]
+            self.assertEqual(recipes.parse(example)[0], "Meatballs")
+
+
+class EditTest(unittest.TestCase):
+    EDITED = RECIPE.replace("30 minutes", "25 minutes")
+    SITE, INBOX, HASH = "markdown/Meatballs.md", "mcp-inbox/Meatballs.md", "mcp-inbox/Meatballs.sha256"
+
+    def setUp(self):
+        self.fakes = fakes.install()
+        self.s3 = self.fakes.s3
+        self.token = get_tokens(self.fakes)["access_token"]
+        self.s3.objects[self.SITE] = RECIPE.encode()
+        for name in ("Aloo Gobi", "Turkey Meatballs", "Barley"):
+            self.s3.objects[f"markdown/{name}.md"] = RECIPE.replace("# Meatballs", f"# {name}").encode()
+
+    def call_raw(self, name, **arguments):
+        params = {"name": name, "arguments": arguments}
+        return mcp({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": params}, self.token)
+
+    def call(self, name, **arguments):
+        return json_body(self.call_raw(name, **arguments))["result"]
+
+    def version(self, title="Meatballs"):
+        return self.call("get_recipe", title=title)["structuredContent"]["version"]
+
+    def update(self, markdown, version=None, file="Meatballs.md"):
+        return self.call("update_recipe", file=file, markdown=markdown, version=version or self.version())
+
+    def assert_rejected(self, result, text):
+        self.assertTrue(result["isError"])
+        self.assertIn(text, result["content"][0]["text"])
+
+    def test_get(self):
+        result = self.call("get_recipe", title="meatballs")
+        content = result["structuredContent"]
+        self.assertEqual(content["markdown"], RECIPE)
+        self.assertEqual((content["title"], content["file"]), ("Meatballs", "Meatballs.md"))
+        self.assertEqual(content["url"], "https://recipes.example.com/#MEALS_MEATBALLS")
+        self.assertIn(content["version"], result["content"][0]["text"])
+        self.assertIn(RECIPE, result["content"][0]["text"])
+
+    def test_get_unknown_title_suggests(self):
+        self.assert_rejected(self.call("get_recipe", title="the meatballs recipe"), "Meatballs; Turkey Meatballs")
+        self.assert_rejected(self.call("get_recipe", title="Allo Gobbi"), "Aloo Gobi")
+        self.assert_rejected(self.call("get_recipe", title="Xyzzy"), "Nothing similar")
+        self.assert_rejected(self.call("get_recipe"), "required")
+
+    def test_edit_writes_hash_then_inbox_then_site(self):
+        result = self.update(self.EDITED)
+        self.assertFalse(result["structuredContent"]["unchanged"])
+        self.assertEqual(self.s3.puts, [self.HASH, self.INBOX, self.SITE])
+        self.assertEqual(self.s3.objects[self.HASH].decode(), hashlib.sha256(RECIPE.encode()).hexdigest())
+        self.assertEqual(self.s3.objects[self.INBOX], self.EDITED.encode())
+        self.assertEqual(self.s3.objects[self.SITE], self.EDITED.encode())
+
+    def test_second_edit_keeps_first_hash(self):
+        self.update(self.EDITED)
+        again = self.EDITED.replace("Servings: 6", "Servings: 8")
+        self.update(again)
+        self.assertEqual(self.s3.objects[self.HASH].decode(), hashlib.sha256(RECIPE.encode()).hexdigest())
+        self.assertEqual(self.s3.objects[self.INBOX], again.encode())
+
+    def test_wrong_version_rejected(self):
+        self.assert_rejected(self.update(self.EDITED, version="old"), "get_recipe again")
+        self.assertEqual(self.s3.puts, [])
+
+    def test_losing_a_race_leaves_the_winner_in_site_and_inbox(self):
+        version, other = self.version(), RECIPE.replace("30 minutes", "99 minutes").encode()
+
+        def someone_else_writes(key):
+            if key == self.SITE:
+                self.s3.before_put = None
+                self.s3.objects[self.SITE] = other
+
+        self.s3.before_put = someone_else_writes
+        self.assert_rejected(self.update(self.EDITED, version=version), "get_recipe again")
+        self.assertEqual(self.s3.objects[self.SITE], other)
+        self.assertEqual(self.s3.objects[self.INBOX], other)
+
+    def test_failed_site_write_is_not_left_in_the_inbox(self):
+        version = self.version()
+        self.s3.fail_put_prefix = "markdown/"
+        response = self.call_raw("update_recipe", file="Meatballs.md", markdown=self.EDITED, version=version)
+        self.assertEqual(response["statusCode"], 500)
+        self.assertEqual(self.s3.objects[self.INBOX], RECIPE.encode())
+
+    def test_unchanged_or_repeated_edit_writes_nothing(self):
+        version = self.version()
+        self.assertTrue(self.update(RECIPE)["structuredContent"]["unchanged"])
+        self.assertEqual(self.s3.puts, [])
+        self.update(self.EDITED, version=version)
+        self.assertTrue(self.update(self.EDITED, version=version)["structuredContent"]["unchanged"])
+        self.assertEqual(len(self.s3.puts), 3)
+
+    def test_rename_rejected(self):
+        self.assert_rejected(self.update(self.EDITED.replace("# Meatballs", "# Best Meatballs")), "can't be renamed")
+        self.assertEqual(self.s3.puts, [])
+
+    def test_invalid_or_unknown_rejected(self):
+        self.assert_rejected(self.update(self.EDITED.replace("Servings: 6", "")), "'Servings: ")
+        self.assert_rejected(self.update(self.EDITED, file="../index.html"), "no recipe file")
+        self.assert_rejected(self.call("update_recipe", markdown=self.EDITED), "required")
+        self.assertEqual(self.s3.puts, [])
+
+    def test_recipe_whose_title_differs_from_its_file_name(self):
+        old = RECIPE.replace("# Meatballs", "# Easy Goulash Recipe")
+        self.s3.objects["markdown/Goulash.md"] = old.encode()
+        got = self.call("get_recipe", title="goulash")["structuredContent"]
+        self.assertEqual((got["title"], got["file"]), ("Easy Goulash Recipe", "Goulash.md"))
+        result = self.update(old.replace("30 minutes", "25 minutes"), got["version"], got["file"])
+        self.assertNotIn("isError", result)
+        self.assertIn(b"25 minutes", self.s3.objects["markdown/Goulash.md"])
+        self.assertNotIn("markdown/Easy Goulash Recipe.md", self.s3.objects)
+
+    def test_old_recipe_that_fails_validation_can_be_read(self):
+        self.s3.objects["markdown/Ant Poison.md"] = b"# Ant Poison\n\n- Mix.\n\nServings: 30\n\nCategory: Household\n"
+        self.assertEqual(self.call("get_recipe", title="Ant Poison")["structuredContent"]["title"], "Ant Poison")
+
+
+class GeneratorRebuildTest(unittest.TestCase):
+    """lambda_handler in lambda/lambda_function.py."""
+
+    def setUp(self):
+        self.generator, _ = load_generator()
+        self.s3 = self.generator.s3 = fakes.FakeS3()
+        self.s3.PAGE_SIZE = 1000
+        self.s3.objects["markdown/Meatballs.md"] = RECIPE.encode()
+        patcher = mock.patch.object(self.generator.time, "sleep")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_handler(self):
+        with mock.patch("builtins.print"):
+            self.generator.lambda_handler({}, None)
+
+    def test_builds_once_when_nothing_changes(self):
+        self.run_handler()
+        self.assertEqual(self.s3.puts, [".processing", "index.html"])
+        self.assertNotIn(".processing", self.s3.objects)
+
+    def test_builds_again_when_a_recipe_is_edited_during_the_build(self):
+        def edit(key):
+            if key == "index.html":
+                self.s3.before_put = None
+                self.s3.objects["markdown/Meatballs.md"] = RECIPE.replace("30 minutes", "25 minutes").encode()
+
+        self.s3.before_put = edit
+        self.run_handler()
+        self.assertEqual(self.s3.puts, [".processing", "index.html", "index.html"])
+        self.assertIn(b"25 minutes", self.s3.objects["index.html"])
+
+
+class CollectInboxTest(unittest.TestCase):
+    SCRIPT = os.path.join(REPO, "mcp", "scripts", "collect_inbox.sh")
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        (self.dir / "mcp-inbox").mkdir()
+        (self.dir / "s3" / "markdown").mkdir(parents=True)
+        self.local = self.dir / "s3" / "markdown" / "Wendy's Chili.md"
+        self.inbox = self.dir / "mcp-inbox" / "Wendy's Chili.md"
+        self.hash = self.dir / "mcp-inbox" / "Wendy's Chili.sha256"
+
+    def run_script(self):
+        done = subprocess.run([os.path.abspath(self.SCRIPT)], cwd=self.dir, capture_output=True, text=True)
+        return done.returncode, done.stdout
+
+    def write(self, local=None, inbox=None, replaced=None):
+        for path, text in ((self.local, local), (self.inbox, inbox)):
+            if text is not None:
+                path.write_text(text)
+        if replaced is not None:
+            self.hash.write_text(hashlib.sha256(replaced.encode()).hexdigest())
+
+    def test_new_recipe(self):
+        self.write(inbox="new", replaced="uploaded then edited")
+        code, out = self.run_script()
+        self.assertEqual((code, self.local.read_text()), (0, "new"))
+        self.assertIn("New recipe", out)
+        self.assertEqual(list((self.dir / "mcp-inbox").iterdir()), [])
+
+    def test_identical(self):
+        self.write(local="same", inbox="same", replaced="old")
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertEqual(list((self.dir / "mcp-inbox").iterdir()), [])
+
+    def test_clean_edit(self):
+        self.write(local="old", inbox="new", replaced="old")
+        code, out = self.run_script()
+        self.assertEqual((code, self.local.read_text()), (0, "new"))
+        self.assertIn("Updated recipe", out)
+        self.assertEqual(list((self.dir / "mcp-inbox").iterdir()), [])
+
+    def test_conflicts_keep_both_copies(self):
+        for replaced in (None, "old"):
+            self.write(local="edited locally too", inbox="new", replaced=replaced)
+            code, out = self.run_script()
+            self.assertEqual(code, 1)
+            self.assertIn("CONFLICT", out)
+            self.assertEqual((self.local.read_text(), self.inbox.read_text()), ("edited locally too", "new"))
+
+    def test_hash_without_recipe_is_a_warning(self):
+        self.write(local="old", replaced="old")
+        code, out = self.run_script()
+        self.assertEqual(code, 0)
+        self.assertIn("WARNING", out)
+        self.assertTrue(self.hash.exists())
 
 
 if __name__ == "__main__":

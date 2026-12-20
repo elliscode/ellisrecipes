@@ -1,6 +1,6 @@
 # Deployment steps: recipes MCP server
 
-These steps set up `https://recipes.mcp.elliscode.com/mcp`, which lets ChatGPT and Claude upload recipes. Run everything from the repo root with your own AWS credentials. It all goes in `us-east-1`.
+These steps set up `https://recipes.mcp.elliscode.com/mcp`, which lets ChatGPT and Claude upload and edit recipes. Run everything from the repo root with your own AWS credentials. It all goes in `us-east-1`.
 
 Every AWS resource here is new and named `ellisrecipes-mcp`. The existing bucket, SMS queue and `*.mcp.elliscode.com` certificate are used but not changed.
 
@@ -194,12 +194,36 @@ aws lambda update-function-configuration --function-name ellisrecipes-mcp \
 2. Open the link it gives you after about a minute.
 3. Run `./release.sh s`. It should list the new recipe under `s3/markdown/` and leave it on the site. Commit the file.
 
-To remove a test recipe, delete it from `s3/markdown/` after step 3 and run `./release.sh s` again.
+To remove a test recipe, delete it from `s3/markdown/` after step 3 and run `./release.sh s` again. Deleting a file doesn't trigger a rebuild, so the recipe stays on the site until another recipe is saved or you run `ellisrecipes-generate` from the Lambda console (**Test** tab, any event).
 
 ## Operating it
 
 - **Deploy code changes:** `./release.sh m`
 - **Logs:** `aws logs tail /aws/lambda/ellisrecipes-mcp --follow`
-- **Syncing the site:** always use `./release.sh s`. Running `aws s3 sync --delete` yourself skips the inbox step, and would delete both the uploaded recipes and their inbox copies.
+- **Syncing the site:** always use `./release.sh s`. Running `aws s3 sync --delete` yourself skips the inbox step, and would delete uploaded recipes, undo edits, and delete the inbox copies of both.
 - **Cut off access:** `uv run --no-project --python 3.14 --with boto3 python mcp/scripts/revoke.py chatgpt` (or `claude`, or `all`). Access also ends 120 days after you log in, and the app asks you to log in again.
-- **A recipe uploaded but not on the site:** if it arrived while the site was finishing a rebuild, that rebuild can miss it. Uploading another recipe, or running `ellisrecipes-generate` from the Lambda console, fixes it.
+- **Undo an edit:** before you release and commit it, the old version is in git. A recipe that was uploaded and then edited before you ever ran `./release.sh s` has no old version anywhere, unless you turn on versioning for the bucket (S3 console → the bucket → **Properties → Bucket Versioning**).
+
+## Upgrading: add recipe editing (version 1.1.0)
+
+If you set this up before `get_recipe` and `update_recipe` existed, do these in order.
+
+1. **Permissions.** IAM console → **Roles** → `ellisrecipes-mcp-lambda` → the `ellisrecipes-mcp` policy → **Edit** → **JSON**. Replace the `WriteRecipes` statement with this one, which adds the last line of `Resource`:
+
+   ```json
+   {
+     "Sid": "WriteRecipes",
+     "Effect": "Allow",
+     "Action": "s3:PutObject",
+     "Resource": [
+       "arn:aws:s3:::daniel-townsend-ellisrecipes/markdown/*.md",
+       "arn:aws:s3:::daniel-townsend-ellisrecipes/mcp-inbox/*.md",
+       "arn:aws:s3:::daniel-townsend-ellisrecipes/mcp-inbox/*.sha256"
+     ]
+   }
+   ```
+
+2. **Trigger.** Lambda console → `ellisrecipes-generate` → **Configuration → Triggers**. The S3 event type should be **All object create events** or **PUT**.
+3. **Deploy both Lambdas.** `./release.sh l` makes the generator pick up recipes saved while it is running, and `./release.sh m` adds the tools.
+4. **Refresh the tools.** In ChatGPT: **Plugins** → the plugin → **Settings** → **Refresh tools**, at the bottom. In Claude: **Plugins** → Ellis Recipes → the **...** menu. Then start a new chat.
+5. **Test.** Ask for a small change to a recipe, check the site after about a minute, then run `./release.sh s`. It should print `Updated recipe, remember to commit it`, and `git diff` should show only that change.

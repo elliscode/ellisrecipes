@@ -26,7 +26,8 @@
       "Action": "s3:PutObject",
       "Resource": [
         "arn:aws:s3:::daniel-townsend-ellisrecipes/markdown/*.md",
-        "arn:aws:s3:::daniel-townsend-ellisrecipes/mcp-inbox/*.md"
+        "arn:aws:s3:::daniel-townsend-ellisrecipes/mcp-inbox/*.md",
+        "arn:aws:s3:::daniel-townsend-ellisrecipes/mcp-inbox/*.sha256"
       ]
     },
     {

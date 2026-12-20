@@ -8,12 +8,18 @@ There is one lambda function here, that will generate a new index.html based on 
 
 # MCP server
 
-`mcp/` is a second lambda, at `https://recipes.mcp.elliscode.com/mcp`, that lets ChatGPT and Claude add recipes. It has one tool, `upload_recipe(markdown)`, which checks the format and refuses to overwrite an existing recipe:
+`mcp/` is a second lambda, at `https://recipes.mcp.elliscode.com/mcp`, that lets ChatGPT and Claude add, read and edit recipes. It has three tools:
+
+- `upload_recipe(markdown)` adds a recipe, and refuses to overwrite an existing one
+- `get_recipe(title)` returns a recipe's markdown and version, or suggests similar titles
+- `update_recipe(file, version, markdown)` replaces a recipe, if it hasn't changed since `get_recipe` read it. It can't rename or delete
+
+Uploads and edits must be in the right format:
 
 - the first line is the title, as an H1
 - the last lines are `Servings:`, `Category:`, `Link:` (optional) and `Tags:`
 
-It writes each recipe to `markdown/` in the bucket, which regenerates the site, and to `mcp-inbox/`. `./release.sh s` moves the inbox into `s3/markdown/` before it syncs, so uploaded recipes are not deleted. **Commit those files afterwards.**
+Both write the recipe to `markdown/` in the bucket, which regenerates the site, and to `mcp-inbox/`. `./release.sh s` moves the inbox into `s3/markdown/` before it syncs, so uploads are not deleted and edits are not reverted. An edit also leaves the hash of the version it replaced in the inbox. If that isn't the version in your local `s3/markdown/`, the release stops with a `CONFLICT` for you to sort out. **Commit those files afterwards.**
 
 Connecting requires a code texted to an allowed phone number. The OAuth code is adapted from `chatgpt-aws-twilio-integration`.
 

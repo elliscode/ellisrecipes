@@ -76,23 +76,36 @@ class FakeS3:
         self.objects = {}
         self.puts = []
         self.fail_put_prefix = None
+        self.before_put = None  # called with each key, to simulate someone else writing first
 
-    def put_object(self, Bucket, Key, Body, ContentType=None, IfNoneMatch=None):
+    def etag(self, key):
+        return f'"{hashlib.md5(self.objects[key]).hexdigest()}"'
+
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)
+
+    def put_object(self, Bucket, Key, Body, ContentType=None, IfNoneMatch=None, IfMatch=None):
+        if self.before_put:
+            self.before_put(Key)
         if self.fail_put_prefix and Key.startswith(self.fail_put_prefix):
             raise ClientError({"Error": {"Code": "InternalError", "Message": "boom"}}, "PutObject")
         if IfNoneMatch == "*" and Key in self.objects:
             raise ClientError({"Error": {"Code": "PreconditionFailed", "Message": "exists"}}, "PutObject")
-        self.objects[Key] = Body
+        if IfMatch is not None and IfMatch != self.etag(Key):
+            raise ClientError({"Error": {"Code": "PreconditionFailed", "Message": "changed"}}, "PutObject")
+        self.objects[Key] = Body.encode() if isinstance(Body, str) else Body
         self.puts.append(Key)
 
     def get_object(self, Bucket, Key):
-        return {"Body": io.BytesIO(self.objects[Key])}
+        return {"Body": io.BytesIO(self.objects[Key]), "ETag": self.etag(Key)}
 
     def list_objects_v2(self, Bucket, Prefix, ContinuationToken="0"):
         keys = sorted(k for k in self.objects if k.startswith(Prefix))
         start = int(ContinuationToken)
         end = start + self.PAGE_SIZE
-        page = {"Contents": [{"Key": k} for k in keys[start:end]], "IsTruncated": end < len(keys)}
+        page = {"Contents": [{"Key": k, "ETag": self.etag(k)} for k in keys[start:end]], "IsTruncated": end < len(keys)}
+        if not keys:
+            del page["Contents"]  # as real S3 does
         if page["IsTruncated"]:
             page["NextContinuationToken"] = str(end)
         return page

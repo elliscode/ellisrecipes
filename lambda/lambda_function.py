@@ -23,6 +23,26 @@ def lambda_handler(event, context):
     print("Sleeping for 20 seconds to wait for all files to exist")
     time.sleep(20)
 
+    built_from = generate_index()
+
+    delete_processing_file(bucket=BUCKET_NAME)
+
+    # Anything saved while we were building was skipped by the check at the top. Now that the
+    # processing file is gone, later saves start their own run, so one more pass is enough.
+    if list_recipe_versions() != built_from:
+        print('Recipes changed while generating, so generating once more...')
+        generate_index()
+
+    return {
+        'statusCode': 200,
+        'body': 'Successfully completed the generation ellisrecipes index file',
+    }
+
+
+def generate_index():
+    """Writes index.html from the recipes in the bucket. Returns the versions it was built from."""
+    built_from = list_recipe_versions()
+
     standard_categories = [
         'Meals',
         'Sides',
@@ -111,14 +131,14 @@ def lambda_handler(event, context):
         )
     print(f'Finished copying {temp_path} file to {BUCKET_NAME}/index.html!')
 
-    delete_processing_file(bucket=BUCKET_NAME)
+    return built_from
 
-    return {
-        'statusCode': 200,
-        'body': 'Successfully completed the generation ellisrecipes index file',
-    }
-    
-    
+
+def list_recipe_versions():
+    files = s3.list_objects_v2(Bucket=BUCKET_NAME, Prefix='markdown/')
+    return {file['Key']: file['ETag'] for file in files.get('Contents', [])}
+
+
 def generate_recipe_text(file):
     in_list = False
     key = file['Key']
