@@ -16,9 +16,13 @@
 ## Directions Checklist
 
 - Preheat the oven to 350 degrees F (175 degrees C).
-- Mix bread crumbs, Romano cheese, parsley, salt, pepper, garlic powder, and onion powder together. Combine with water and eggs. Add meatloafmix and mix well. 
+- Mix bread crumbs, Romano cheese, parsley, salt, pepper, garlic powder, and onion powder together. Combine with water and eggs. Add meatloafmix and mix well.
 - Roll mixture into 50g balls and place on a parchment lined baking sheet.
 - Bake in the preheated oven until browned, about 30 minutes."
+
+## Notes
+
+- These meatballs freeze well.
 
 Servings: 6
 
@@ -27,4 +31,3 @@ Category: Meals
 Link: https://www.allrecipes.com/recipe/268249/italian-baked-meatballs/
 
 Tags: Italian, Meat, Christmas
-

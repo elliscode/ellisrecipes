@@ -114,7 +114,7 @@ def generate_index():
     <div id="info">
         <p>text copied</p>
     </div>
-    <script src="js/ellisrecipes.js?v=006"></script>
+    <script src="js/ellisrecipes.js?v=007"></script>
     <script src="js/arrow-navigation.js?v=004"></script>
 </body>
 </html>''')

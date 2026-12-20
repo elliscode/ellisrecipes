@@ -314,6 +314,56 @@ function forceToDecimal(event) {
     let textBox = event.target;
     textBox.value = textBox.value.replace(/[^\d]+/g, ".");
 }
+// Both addresses serve these same files, so visitors to the old one are told about the new one.
+// Shown on every visit on purpose. The styles are here so they can't get out of step with a cached stylesheet.
+function showAddressChangeModal() {
+    if (!/(^|\.)ellisrecipes\.com$/i.test(window.location.hostname)) {
+        return;
+    }
+    const newAddress = 'https://recipes.elliscode.com';
+    const overlay = document.createElement('div');
+    overlay.id = 'address-change';
+    overlay.innerHTML = `
+        <style>
+            #address-change {
+                position:fixed; top:0; right:0; bottom:0; left:0; z-index:2000; overflow:auto;
+                display:flex; padding:16px; background-color:rgba(64, 64, 64, 0.6);
+            }
+            #address-change > div {
+                margin:auto; min-width:0; max-width:420px; padding:20px; box-sizing:border-box;
+                background-color:white; border:2px #70c8d8 solid; border-radius:10px;
+            }
+            #address-change h2 { margin:0 0 10px 0; padding:0; border:none; }
+            #address-change p { margin:0 0 20px 0; font-size:18px; line-height:1.4; overflow-wrap:break-word; }
+            #address-change button {
+                display:block; margin-left:auto; padding:10px 30px; font-size:20px; color:black; cursor:pointer;
+                background-color:#d8f5fa; border:2px #70c8d8 solid; border-radius:10px;
+            }
+            @media (max-width: 320px) {
+                #address-change { padding:8px; }
+                #address-change > div { padding:12px; }
+                #address-change h2 { font-size:20px; }
+                #address-change p { margin-bottom:12px; font-size:15px; }
+            }
+            @media print { #address-change { display:none; } }
+        </style>
+        <div role="dialog" aria-modal="true" aria-labelledby="address-change-title">
+            <h2 id="address-change-title">We have changed our address</h2>
+            <p>We updated our web address to <a href="${newAddress}">${newAddress}</a>, if you have this website
+            bookmarked, please update your bookmarks</p>
+            <button type="button">OK</button>
+        </div>`;
+    const button = overlay.querySelector('button');
+    overlay.addEventListener('click', (ev) => {
+        if (ev.target === overlay || ev.target === button) {
+            overlay.remove();
+        }
+    });
+    document.body.appendChild(overlay);
+    button.focus();
+    // With a recipe in the URL, the browser moves the focus when the page finishes loading, so take it back.
+    window.addEventListener('load', () => setTimeout(() => button.focus(), 0));
+}
 addCallback('h3.title', 'click', showRecipeCallback);
 addCallback('button.close-recipe', 'click', closeRecipeCallback);
 addCallback('input[originalvalue]', 'input', modifyRecipeByCallback);
@@ -332,3 +382,4 @@ addCallback('img.share', 'click', shareRecipe);
 document.addEventListener('keypress', callButtonToFocus);
 loadSearchTermFromLocalStorage();
 showRecipeInUrl();
+showAddressChangeModal();
