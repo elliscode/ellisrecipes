@@ -310,7 +310,6 @@ def render_page(recipe):
         unit = ' calories' if re.fullmatch(r'[\d.,]+', page['calories']) else ''
         facts += f'<li>{ICONS["calories"]}<span>{escape(page["calories"])}{unit}</span></li>'
 
-    tags = ''.join(f'<span class="tag">{escape(tag)}</span>' for tag in recipe['tags'])
 
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'recipe_page.html'), encoding='utf-8') as f:
         template = Template(f.read())
@@ -326,7 +325,6 @@ def render_page(recipe):
         servings=servings,
         markdown_url='/' + quote(recipe['key']),
         recipe=render_sections(recipe['lines']),
-        tags=f'<p class="tags">{tags}</p>' if tags else '',
         blog=render_blog(page['blog']),
     )
 

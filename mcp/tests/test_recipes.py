@@ -502,6 +502,7 @@ class GeneratorPagesTest(unittest.TestCase):
         ):
             self.assertIn(text, page)
         self.assertNotIn("allrecipes.com", page)
+        self.assertNotIn("Christmas", page)
 
     def test_page_without_optional_things(self):
         self.add('<!-- {"path": "meatballs", "image": "https://x.com/a.jpg", "blog": "blog/missing.md"} -->')

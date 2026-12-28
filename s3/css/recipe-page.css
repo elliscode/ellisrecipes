@@ -1,4 +1,13 @@
 /* A recipe's own page. This has to work on KaiOS 2.5 (Firefox 48), so no grid, flex gap or min()/clamp(). */
+/* Shades of the red tablecloth in the pastitsio photo. The buttons in img/red/ are the same red. */
+:root {
+    --red: #960f18;
+    --heading: #430a0f;
+    --line-red: #d9a3a5;
+    --light-red: #efcfd0;
+    --pale-red: #fbeeed;
+    --background: #fef9f8;
+}
 * {
     box-sizing: border-box;
     font-family: Georgia, 'Times New Roman', Times, serif;
@@ -13,21 +22,32 @@ h4 *,
 .subtitle {
     font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', Times, serif;
     font-variant-numeric: lining-nums; /* otherwise 1 looks like a small I */
+    color: var(--heading);
 }
 html {
     -webkit-text-size-adjust: 100%;
 }
 body {
     margin: 0;
-    color: black;
-    background-color: white;
+    color: #241314;
+    background-color: var(--background);
     font-size: 18px;
     line-height: 1.5;
     overflow-wrap: break-word;
     word-wrap: break-word;
 }
 a {
-    color: inherit;
+    color: var(--red);
+}
+.quantity {
+    color: var(--red);
+    font-weight: bold;
+}
+li::marker {
+    color: var(--red);
+}
+::selection {
+    background-color: var(--light-red);
 }
 #ad-bar {
     position: sticky;
@@ -66,6 +86,7 @@ main,
 }
 h1 {
     margin: 36px 0 0 0;
+    color: var(--heading);
     font-family: 'Bodoni Moda', 'Bodoni 72', Didot, Georgia, serif;
     font-size: 76px;
     font-weight: bold;
@@ -85,7 +106,8 @@ h1 {
     display: flex;
     margin: 28px 0 0 0;
     padding: 12px 0;
-    border: 1px solid black;
+    border: 1px solid var(--line-red);
+    background-color: var(--pale-red);
     list-style: none;
 }
 .facts li {
@@ -97,7 +119,7 @@ h1 {
     font-size: 19px;
 }
 .facts li + li {
-    border-left: 2px solid black;
+    border-left: 2px solid var(--line-red);
 }
 .facts svg {
     flex-shrink: 0;
@@ -105,7 +127,7 @@ h1 {
     height: 28px;
     margin-right: 10px;
     fill: none;
-    stroke: black;
+    stroke: var(--red);
     stroke-width: 1.5;
 }
 .tools {
@@ -139,7 +161,10 @@ h1 {
     margin-left: 8px;
     padding: 0 10px;
     font-size: 20px;
-    border: 1px solid rgb(118, 118, 118);
+    color: var(--red);
+    font-weight: bold;
+    background-color: white;
+    border: 1px solid var(--red);
     border-radius: 10px;
 }
 h2 {
@@ -185,21 +210,11 @@ main section li {
 .notes {
     margin-top: 32px;
     padding: 0 20px 16px 20px;
-    border: 1px solid black;
+    border: 1px solid var(--line-red);
+    background-color: var(--pale-red);
 }
 .notes h2 {
     margin-top: 12px;
-}
-.tags {
-    margin: 28px 0 0 0;
-}
-.tag {
-    display: inline-block;
-    margin: 0 8px 8px 0;
-    padding: 2px 10px;
-    border: 1px solid black;
-    font-size: 15px;
-    text-transform: capitalize;
 }
 .blog {
     max-width: 760px;
@@ -208,7 +223,7 @@ main section li {
 .blog:before {
     content: '';
     display: block;
-    border-top: 1px solid black;
+    border-top: 1px solid var(--line-red);
 }
 .blog h2 {
     margin-top: 40px;
@@ -216,10 +231,17 @@ main section li {
     font-weight: 700;
     text-transform: none;
 }
+/* A "## " heading in the markdown, which starts a new part of the post. "# " is an h2 here, as the page title is the h1 */
 .blog h3 {
     margin-top: 36px;
+    padding-top: 28px;
+    border-top: 1px solid var(--line-red);
     font-size: 40px;
     line-height: 1.2;
+}
+.blog h3:first-child {
+    padding-top: 0;
+    border-top: none; /* the blog section already has a line above it */
 }
 .blog h4 {
     margin-top: 26px;
@@ -235,17 +257,22 @@ main section li {
     margin: 16px auto;
 }
 .author {
+    border-top: 4px solid var(--red);
+    background-color: var(--light-red);
+}
+.author-inside {
     display: flex;
     align-items: center;
     max-width: 760px;
     margin: 0 auto;
-    padding: 0 24px 48px 24px;
+    padding: 36px 24px;
 }
 .author img {
     flex-shrink: 0;
     width: 170px;
     height: 170px;
     margin-right: 28px;
+    border: 4px solid white;
     border-radius: 50%;
 }
 .author h2 {
@@ -272,6 +299,19 @@ main section li {
 #info.lightgreen {
     border-color: rgb(0, 206, 0);
     background-color: rgb(174, 255, 174);
+}
+/* Tablets and paper: "Ingredients" has to fit on one line of the narrow column */
+@media (max-width: 899px) {
+    h2 {
+        font-size: 26px;
+    }
+    h3,
+    h4 {
+        font-size: 23px;
+    }
+    .left {
+        padding-right: 24px;
+    }
 }
 @media (max-width: 599px) {
     #photo {
@@ -319,9 +359,9 @@ main section li {
     .blog h4 {
         font-size: 28px;
     }
-    .author {
+    .author-inside {
         display: block;
-        padding: 0 16px 32px 16px;
+        padding: 28px 16px;
         text-align: center;
     }
     .author img {
@@ -410,6 +450,7 @@ main section li {
     }
     .blog h3 {
         margin-top: 14px;
+        padding-top: 10px;
         font-size: 22px;
     }
     .blog h4 {
@@ -419,8 +460,8 @@ main section li {
     .blog p {
         margin-top: 6px;
     }
-    .author {
-        padding: 0 6px 12px 6px;
+    .author-inside {
+        padding: 12px 6px;
     }
     .author img {
         width: 80px;
@@ -448,14 +489,6 @@ main section li {
     .notes h2 {
         margin-top: 6px;
     }
-    .tags {
-        margin-top: 12px;
-    }
-    .tag {
-        margin: 0 4px 4px 0;
-        padding: 0 5px;
-        font-size: 12px;
-    }
     #info {
         padding: 4px;
         font-size: 14px;
@@ -469,6 +502,17 @@ main section li {
     .blog,
     .author {
         display: none !important;
+    }
+    * {
+        color: black !important;
+        background-color: transparent !important;
+        border-color: black !important;
+    }
+    .facts svg {
+        stroke: black;
+    }
+    li::marker {
+        color: black;
     }
     body {
         font-size: 12pt;

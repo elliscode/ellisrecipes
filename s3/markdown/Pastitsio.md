@@ -67,7 +67,7 @@
 - Melt butter in a large saucepan over medium heat. 
 - Add flour and stir into the melted butter until a paste forms.
 - Add the milk to the pot and whisk to incorporate the butter flour mixture.
-- Bring the mixure ot a boil over medium heat, ensuring you stir at least every minute with a spatula to ensure the bottom doesn't catch and burn.
+- Bring the mixture to a boil over medium heat, ensuring you stir at least every minute with a spatula to ensure the bottom doesn't catch and burn.
 - Continue until the mixture reaches a custard like consistency.
 - Remove the mixture from the heat and whisk in the egg yolks, nutmeg and salt.
 - If assembling the same day, set aside and let come to room temperature. If assembling another day, refrigerate the sauce in an airtight container.
@@ -75,7 +75,7 @@
 ### Pasta:
 
 - The day you are planning to assemble, cook the pasta according to the "al-dente" directions on the back of the bag. Make sure you salt the pasta water.
-- Drain the pasta, then return it back to the pot. Add the egg yolks and feta cheese and stir until the pasta is evenly coated.
+- Drain the pasta, then return it back to the pot. Add the egg whites and feta cheese and stir until the pasta is evenly coated.
 
 ### Assemble And Bake:
 
@@ -83,8 +83,9 @@
 - Place the pasta in a high walled 9" x 13" baking pan, and smooth it out so it is evenly distributed.
 - Scoop the meat sauce on top of the pasta and smooth it with a spatula.
 - Scoop the bechamel sauce on top of the meat sauce and smooth it with a spatula. If you refrigerated your bechamel, this may take a bit of finesse as it will be very thick.
+- Sprinkle the pecorino cheese on top of the bechamel evenly, this will help the top to get a warm and golden brown crust in the oven.
 - Bake for 1 hour.
-- Cool for at least 30 minutes, but preferrably an hour.
+- Cool for at least 30 minutes, but preferably an hour.
 - Cut into 12 pieces and serve.
 
 Servings: 12

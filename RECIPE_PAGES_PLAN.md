@@ -66,7 +66,7 @@ Top to bottom:
 1. **Ad bar:** 60px, sticky, ad centred.
 2. **Photo:** full width, cropped to a maximum height (about 640px desktop, 260px mobile, 120px KaiOS). A simple placeholder, `img/recipe-placeholder.svg`, is used if there's no image; swap in your own later.
 3. **Title, subtitle, bordered info bar.**
-4. **Recipe:** ingredients left and numbered directions right; servings scaling, print, share and tags are kept. The source link is only on the main page's card.
+4. **Recipe:** ingredients left and numbered directions right; servings scaling, print and share are kept. The source link and tags are only on the main page's card.
 5. **Notes box**, if the recipe has a notes section.
 6. **Blog**, if set. Supports headings, paragraphs, lists, links, bold, italic and images.
 
