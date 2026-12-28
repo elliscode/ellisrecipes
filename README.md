@@ -34,6 +34,7 @@ Add a comment with JSON in it under the recipe's title. Only `path` is required:
 - `image`: a file in `s3/img/`, also used for link previews. Use a JPG of 1920 x 1008, ideally under 300 KB, with the location metadata removed. Without one, `img/recipe-placeholder.svg` is shown
 - `blog`: a markdown file in `s3/blog/`, shown under the recipe. It can have headings, paragraphs, lists, links, images, bold and italic
 - file names are case-sensitive
+- `time` and `calories` are also given to Google, for its recipe results. Write the time like `45 minutes` or `2 hours 30 minutes`, and the calories per serving. Google only gets this data if the recipe has an `image`
 
 The "About the author" text at the bottom of every page is in `lambda/recipe_page.html`, and its photo is `s3/img/ellis.jpg`.
 

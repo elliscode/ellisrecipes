@@ -12,6 +12,7 @@ from botocore.exceptions import ClientError
 
 BUCKET_NAME = 'daniel-townsend-ellisrecipes'
 SITE_URL = 'https://recipes.elliscode.com'
+AUTHOR = 'Daniel Ellis Townsend'
 PROCESSING_FILE_NAME = '.processing'
 # The paths of the recipe pages written by the last run, so that pages no longer wanted can be deleted.
 PAGES_FILE_NAME = '.pages'
@@ -334,6 +335,7 @@ def render_page(recipe):
         title=title,
         description=escape(page['subtitle']) or f'{title} recipe from Ellis Recipes',
         url=url,
+        structured_data=render_structured_data(recipe, url, image),
         social_image=f'<meta property="og:image" content="{SITE_URL}{image}">' if image else '',
         image=image or '/img/recipe-placeholder.svg',
         image_alt=title if image else '',
@@ -346,6 +348,62 @@ def render_page(recipe):
     )
 
 
+def render_structured_data(recipe, url, image):
+    """The recipe as schema.org JSON-LD, which search engines use to show its photo, time and calories.
+
+    https://developers.google.com/search/docs/appearance/structured-data/recipe"""
+    if not image:
+        return ''  # Google reports a recipe without one as an error
+    page = recipe['page']
+    data = {
+        '@context': 'https://schema.org',
+        '@type': 'Recipe',
+        'name': recipe['title'],
+        'url': url,
+        'image': [SITE_URL + image],
+        'author': {'@type': 'Person', 'name': AUTHOR},
+        'description': page['subtitle'],
+        'recipeYield': f'{recipe["servings"]} servings',
+        'recipeCategory': recipe['category'],
+        'keywords': ', '.join(recipe['tags']),
+        'totalTime': iso_duration(page['time']),
+    }
+    calories = re.match(r'[\d.,]+', page['calories'])
+    if calories:
+        data['nutrition'] = {'@type': 'NutritionInformation', 'calories': f'{calories.group(0)} calories'}
+
+    ingredients = []
+    instructions = []
+    for kind, _, lines in split_sections(recipe['lines']):
+        steps = instructions
+        for line in lines:
+            text = line.strip('- ').replace('`', '')
+            if kind == 'ingredients' and line.startswith('-'):
+                ingredients.append(text)
+            elif kind == 'directions' and line.startswith('#'):
+                steps = []
+                name = line.strip('# ').rstrip(':')
+                instructions.append({'@type': 'HowToSection', 'name': name, 'itemListElement': steps})
+            elif kind == 'directions':
+                steps.append({'@type': 'HowToStep', 'text': text})
+    data['recipeIngredient'] = ingredients
+    data['recipeInstructions'] = instructions
+
+    data = {name: value for name, value in data.items() if value}
+    # A "</script>" in a recipe must not end the script
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
+
+
+def iso_duration(text):
+    """'2 hours 30 minutes' as 'PT150M', or '' if it isn't understood."""
+    units = {'d': 1440, 'h': 60, 'm': 1}
+    parts = re.findall(r'(\d+(?:\.\d+)?)\s*(days?|hours?|hrs?|h|minutes?|mins?|m)\b', text.lower())
+    leftover = re.sub(r'(\d+(?:\.\d+)?)\s*(days?|hours?|hrs?|h|minutes?|mins?|m)\b|\band\b|[\s,.]', '', text.lower())
+    if not parts or leftover:
+        return ''
+    return f'PT{round(sum(float(number) * units[unit[0]] for number, unit in parts))}M'
+
+
 ICONS = {
     'servings': '<svg viewBox="0 0 24 24"><path d="M5 2v6a2.5 2.5 0 0 0 5 0V2M7.5 2v20M17 13V2c-2.5 1.5-3.5 5-3.5 11H17v9"/></svg>',
     'time': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
@@ -353,8 +411,8 @@ ICONS = {
 }
 
 
-def render_sections(lines):
-    """The recipe's '## ' sections, with ingredients beside directions if it has both."""
+def split_sections(lines):
+    """The recipe's '## ' sections, as (kind, heading, lines)."""
     sections = []
     for line in lines:
         if line.startswith('## '):
@@ -373,9 +431,13 @@ def render_sections(lines):
             if not sections:
                 sections.append(('other', '', []))
             sections[-1][2].append(line)
+    return sections
 
+
+def render_sections(lines):
+    """The recipe's '## ' sections, with ingredients beside directions if it has both."""
     html = []
-    for kind, heading, section_lines in sections:
+    for kind, heading, section_lines in split_sections(lines):
         content = f'<h2>{escape(heading)}</h2>' if heading else ''
         content += render_lines(section_lines, 'ol' if kind == 'directions' else 'ul')
         html.append((kind, f'<section class="{kind}">{content}</section>'))

@@ -6,7 +6,7 @@
     "image": "img/pastitsio.jpg",
     "time": "6 hours",
     "subtitle": "A Greek favorite made with what you can get at an American supermarket",
-    "calories": "680 kcal",
+    "calories": "540 kcal",
     "blog": "blog/pastitsio.md"
 }
 -->

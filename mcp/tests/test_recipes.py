@@ -511,7 +511,45 @@ class GeneratorPagesTest(unittest.TestCase):
         ):
             self.assertIn(text, page)
         self.assertNotIn("allrecipes.com", page)
-        self.assertNotIn("Christmas", page)
+        self.assertNotIn("Christmas", page[page.index("<body>"):])  # Tags are only for search engines
+
+    def structured_data(self):
+        found = re.search(r'<script type="application/ld\+json">(.*?)</script>', self.page())
+        return json.loads(found.group(1)) if found else None
+
+    def test_structured_data(self):
+        self.add(
+            '<!-- {"path": "meatballs", "image": "img/a.jpg", "time": "1.5 hours", "calories": "680 kcal"} -->',
+            recipe=RECIPE.replace("- Bake", "### Oven:\n\n- Say </script> & bake"),
+        )
+        self.build()
+        data = self.structured_data()
+        self.assertEqual(data["@type"], "Recipe")
+        self.assertEqual(data["image"], ["https://recipes.elliscode.com/img/a.jpg"])
+        self.assertEqual((data["recipeYield"], data["totalTime"]), ("6 servings", "PT90M"))
+        self.assertEqual(data["nutrition"]["calories"], "680 calories")
+        self.assertEqual(data["recipeIngredient"], ["1/2 cup bread crumbs"])
+        section = data["recipeInstructions"][0]
+        self.assertEqual((section["@type"], section["name"]), ("HowToSection", "Oven"))
+        self.assertEqual(section["itemListElement"][0]["text"], "Say </script> & bake for 30 minutes.")
+        self.assertNotIn("description", data)
+
+    def test_no_structured_data_without_a_photo(self):
+        self.add('<!-- {"path": "meatballs"} -->')
+        self.build()
+        self.assertIsNone(self.structured_data())
+
+    def test_durations(self):
+        for text, expected in {
+            "6 hours": "PT360M",
+            "2 hours 30 minutes": "PT150M",
+            "1 hr and 5 mins": "PT65M",
+            "2 days": "PT2880M",
+            "about an hour": "",
+            "1-2 hours": "",
+            "": "",
+        }.items():
+            self.assertEqual(self.generator.iso_duration(text), expected, text)
 
     def test_page_without_optional_things(self):
         self.add('<!-- {"path": "meatballs", "image": "https://x.com/a.jpg", "blog": "blog/missing.md"} -->')

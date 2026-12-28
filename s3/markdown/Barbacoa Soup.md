@@ -1,4 +1,4 @@
-# Barbacoa Black Bean Sweet Potato Soup
+# Barbacoa Soup
 
 ## Ingredients
 
