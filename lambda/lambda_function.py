@@ -1,4 +1,5 @@
 import boto3
+import colorsys
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ SITEMAP_FILE_NAME = 'sitemap.xml'
 RESERVED_PATHS = ('css', 'js', 'img', 'markdown', 'blog', 'mcp-inbox')
 COMMENT_RE = re.compile(r'<!--(.*?)-->', re.DOTALL)
 PATH_RE = re.compile(r'[a-zA-Z0-9_-]+')
+COLOR_RE = re.compile(r'#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})')
 s3 = boto3.client('s3')
 temp_path = '/tmp/index.html'
 
@@ -229,6 +231,11 @@ def parse_page_settings(key, text):
                 print(f'{key}: ignoring the {name} {value!r}, because it is not in {folder}')
                 value = ''
             page[name] = value
+        color = settings.get('color') or ''
+        if color and not (isinstance(color, str) and COLOR_RE.fullmatch(color)):
+            print(f'{key}: ignoring the color {color!r}, because it is not like #c2185b')
+            color = ''
+        page['color'] = color
         return page
     return None
 
@@ -335,6 +342,7 @@ def render_page(recipe):
         title=title,
         description=escape(page['subtitle']) or f'{title} recipe from Ellis Recipes',
         url=url,
+        theme=render_theme(page['color']),
         structured_data=render_structured_data(recipe, url, image),
         social_image=f'<meta property="og:image" content="{SITE_URL}{image}">' if image else '',
         image=image or '/img/recipe-placeholder.svg',
@@ -346,6 +354,48 @@ def render_page(recipe):
         recipe=render_sections(recipe['lines']),
         blog=render_blog(page['blog']),
     )
+
+
+def render_theme(color):
+    """Shades of a recipe's own color, in place of the red ones in recipe-page.css.
+
+    They are worked out here because KaiOS can't do it in CSS."""
+    if not color:
+        return ''
+    digits = color[1:] if len(color) == 7 else ''.join(digit * 2 for digit in color[1:])
+    hue, lightness, saturation = colorsys.rgb_to_hls(*(int(digits[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+
+    def shade(new_lightness, strength=1.0):
+        return colorsys.hls_to_rgb(hue, new_lightness, saturation * strength)
+
+    background = shade(0.985, 0.9)
+    pale = shade(0.96, 0.8)
+    # It's used for small text, and behind the white symbols of the buttons, so a light color is darkened
+    while contrast(shade(lightness), pale) < 4.5:
+        lightness -= 0.01
+    shades = {
+        'accent': shade(lightness),
+        'heading': shade(min(lightness, 0.15), 0.9),
+        'line': shade(0.75, 0.55),
+        'light': shade(0.875, 0.65),
+        'pale': pale,
+        'background': background,
+        'text': shade(0.11, 0.4),
+    }
+    css = ' '.join(
+        f'--{name}: #{"".join(f"{round(part * 255):02x}" for part in rgb)};' for name, rgb in shades.items()
+    )
+    return f'<style>:root {{ {css} }}</style>'
+
+
+def contrast(a, b):
+    """How readable one color is on another, from 1 to 21. Text should have at least 4.5."""
+    def luminance(rgb):
+        parts = [part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in rgb]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+    darker, lighter = sorted((luminance(a), luminance(b)))
+    return (lighter + 0.05) / (darker + 0.05)
 
 
 def render_structured_data(recipe, url, image):

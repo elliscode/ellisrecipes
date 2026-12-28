@@ -551,6 +551,30 @@ class GeneratorPagesTest(unittest.TestCase):
         }.items():
             self.assertEqual(self.generator.iso_duration(text), expected, text)
 
+    def test_color(self):
+        self.add('<!-- {"path": "meatballs", "color": "#960f18"} -->')
+        self.build()
+        self.assertIn("<style>:root { --accent: #960f18; --heading: ", self.page())
+
+    def test_bad_color_is_ignored(self):
+        for color in ('"pink"', '"#12345"', '"#fff;} body {"', "123456"):
+            self.add('<!-- {"path": "meatballs", "color": %s} -->' % color)
+            self.build()
+            self.assertNotIn("<style>", self.page(), color)
+            self.assertIn("ignoring the color", self.log)
+
+    def test_every_color_is_readable(self):
+        def rgb(shade):
+            return [int(shade[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+        for color in ("#fff", "#000", "#ffc0cb", "#ffff00", "#00ff00", "#c2185b", "#0000ff", "#888888"):
+            shades = dict(re.findall(r"--(\w+): #(\w{6});", self.generator.render_theme(color)))
+            for text, behind in (
+                ("accent", "background"), ("accent", "pale"), ("heading", "light"), ("text", "light")
+            ):
+                ratio = self.generator.contrast(rgb(shades[text]), rgb(shades[behind]))
+                self.assertGreater(ratio, 4.4, (color, text, behind))
+
     def test_page_without_optional_things(self):
         self.add('<!-- {"path": "meatballs", "image": "https://x.com/a.jpg", "blog": "blog/missing.md"} -->')
         self.build()

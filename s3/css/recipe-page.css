@@ -1,11 +1,13 @@
 /* A recipe's own page. This has to work on KaiOS 2.5 (Firefox 48), so no grid, flex gap or min()/clamp(). */
-/* Shades of the red tablecloth in the pastitsio photo. The buttons in img/red/ are the same red. */
+/* Shades of the red tablecloth in the pastitsio photo. A recipe with its own "color" replaces all of these, using
+   render_theme in lambda/lambda_function.py */
 :root {
-    --red: #960f18;
+    --text: #241314;
+    --accent: #960f18;
     --heading: #430a0f;
-    --line-red: #d9a3a5;
-    --light-red: #efcfd0;
-    --pale-red: #fbeeed;
+    --line: #d9a3a5;
+    --light: #efcfd0;
+    --pale: #fbeeed;
     --background: #fef9f8;
 }
 * {
@@ -29,7 +31,7 @@ html {
 }
 body {
     margin: 0;
-    color: #241314;
+    color: var(--text);
     background-color: var(--background);
     font-size: 18px;
     line-height: 1.5;
@@ -37,17 +39,17 @@ body {
     word-wrap: break-word;
 }
 a {
-    color: var(--red);
+    color: var(--accent);
 }
 .quantity {
-    color: var(--red);
+    color: var(--accent);
     font-weight: bold;
 }
 li::marker {
-    color: var(--red);
+    color: var(--accent);
 }
 ::selection {
-    background-color: var(--light-red);
+    background-color: var(--light);
 }
 #ad-bar {
     position: sticky;
@@ -106,8 +108,8 @@ h1 {
     display: flex;
     margin: 28px 0 0 0;
     padding: 12px 0;
-    border: 1px solid var(--line-red);
-    background-color: var(--pale-red);
+    border: 1px solid var(--line);
+    background-color: var(--pale);
     list-style: none;
 }
 .facts li {
@@ -119,7 +121,7 @@ h1 {
     font-size: 19px;
 }
 .facts li + li {
-    border-left: 2px solid var(--line-red);
+    border-left: 2px solid var(--line);
 }
 .facts svg {
     flex-shrink: 0;
@@ -127,7 +129,7 @@ h1 {
     height: 28px;
     margin-right: 10px;
     fill: none;
-    stroke: var(--red);
+    stroke: var(--accent);
     stroke-width: 1.5;
 }
 .tools {
@@ -148,6 +150,8 @@ h1 {
     width: 46px;
     height: 46px;
     margin-left: 6px;
+    border-radius: 50%;
+    background-color: var(--accent); /* the pictures are white and see-through */
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
@@ -161,10 +165,10 @@ h1 {
     margin-left: 8px;
     padding: 0 10px;
     font-size: 20px;
-    color: var(--red);
+    color: var(--accent);
     font-weight: bold;
     background-color: white;
-    border: 1px solid var(--red);
+    border: 1px solid var(--accent);
     border-radius: 10px;
 }
 h2 {
@@ -210,8 +214,8 @@ main section li {
 .notes {
     margin-top: 32px;
     padding: 0 20px 16px 20px;
-    border: 1px solid var(--line-red);
-    background-color: var(--pale-red);
+    border: 1px solid var(--line);
+    background-color: var(--pale);
 }
 .notes h2 {
     margin-top: 12px;
@@ -223,7 +227,7 @@ main section li {
 .blog:before {
     content: '';
     display: block;
-    border-top: 1px solid var(--line-red);
+    border-top: 1px solid var(--line);
 }
 .blog h2 {
     margin-top: 40px;
@@ -235,7 +239,7 @@ main section li {
 .blog h3 {
     margin-top: 36px;
     padding-top: 28px;
-    border-top: 1px solid var(--line-red);
+    border-top: 1px solid var(--line);
     font-size: 40px;
     line-height: 1.2;
 }
@@ -257,8 +261,8 @@ main section li {
     margin: 16px auto;
 }
 .author {
-    border-top: 4px solid var(--red);
-    background-color: var(--light-red);
+    border-top: 4px solid var(--accent);
+    background-color: var(--light);
 }
 .author-inside {
     display: flex;

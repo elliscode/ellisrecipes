@@ -19,7 +19,8 @@
     <!-- Not on KaiOS-sized screens: thin letters are hard to read there, and the download is slow -->
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" media="(min-width: 321px)" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700&amp;family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&amp;display=swap">
-    <link rel="stylesheet" href="/css/recipe-page.css?v=012">
+    <link rel="stylesheet" href="/css/recipe-page.css?v=013">
+    $theme
 </head>
 <body>
     <div id="ad-bar"><div id="ad-container"></div></div>
@@ -32,14 +33,14 @@
             <div class="scale">
                 <label for="servings">Servings:</label>
                 <input id="servings" originalvalue="$servings" value="$servings" type="tel" onkeydown="forceToDecimal(event)">
-                <img class="halve" src="/img/red/divide_by_two.png" alt="Halve the recipe">
-                <img class="double" src="/img/red/times_two.png" alt="Double the recipe">
-                <img class="reset" src="/img/red/reset.png" alt="Reset the servings">
+                <img class="halve" src="/img/white/divide_by_two.png" alt="Halve the recipe">
+                <img class="double" src="/img/white/times_two.png" alt="Double the recipe">
+                <img class="reset" src="/img/white/reset.png" alt="Reset the servings">
             </div>
             <div class="actions">
-                <img class="share" src="/img/red/share_button.png" alt="Share">
-                <img class="ellis" src="/img/red/print.png" alt="Print">
-                <a href="$markdown_url"><img class="copy" src="/img/red/copy.png" alt="View as markdown"></a>
+                <img class="share" src="/img/white/share_button.png" alt="Share">
+                <img class="ellis" src="/img/white/print.png" alt="Print">
+                <a href="$markdown_url"><img class="copy" src="/img/white/copy.png" alt="View as markdown"></a>
             </div>
         </div>
         $recipe

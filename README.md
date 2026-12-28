@@ -33,6 +33,7 @@ Add a comment with JSON in it under the recipe's title. Only `path` is required:
 - `path`: the page is at `https://recipes.elliscode.com/pastitsio/`. Letters, numbers, `_` and `-` only, and not the name of a site folder such as `img`. Anything else is ignored, and the reason is in the lambda's log. If you change or remove it, the old page is deleted
 - `image`: a file in `s3/img/`, also used for link previews. Use a JPG of 1920 x 1008, ideally under 300 KB, with the location metadata removed. Without one, `img/recipe-placeholder.svg` is shown
 - `blog`: a markdown file in `s3/blog/`, shown under the recipe. It can have headings, paragraphs, lists, links, images, bold and italic
+- `color`: a color for the page's headings, buttons, lines and backgrounds instead of red, like `#c2185b`. The lighter and darker shades are worked out from it, and a color too light to read is darkened
 - file names are case-sensitive
 - `time` and `calories` are also given to Google, for its recipe results. Write the time like `45 minutes` or `2 hours 30 minutes`, and the calories per serving. Google only gets this data if the recipe has an `image`
 
