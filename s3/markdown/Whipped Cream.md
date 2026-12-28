@@ -4,7 +4,7 @@
 
 - `1` cup heavy cream
 - `1` tsp vanilla extract
-- `1` TBSP powdered sugar
+- `2` TBSP powdered sugar
 
 ## Directions
 
@@ -17,5 +17,4 @@ Category: Desserts
 
 Link: https://www.allrecipes.com/recipe/18352/whipped-cream/
 
-Tags: Vegetarian
-
+Tags: Vegetarian, Christmas

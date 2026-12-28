@@ -24,5 +24,4 @@ Category: Sides
 
 Link: https://belleofthekitchen.com/cucumber-greek-salad/
 
-Tags: greek, vegetarian
-
+Tags: greek, vegetarian, Christmas

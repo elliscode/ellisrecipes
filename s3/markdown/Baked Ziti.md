@@ -31,10 +31,10 @@
 - Pour the rest of the sauce over the pasta, dot the remaining ricotta cheese over the pasta, and sprinkle on top both the mozzarella and the Parmesan cheese.
 - Bake uncovered in the oven at 350F until the top is lightly browned and the cheese melted, about 20 to 25 minutes. Let stand for 10 minutes before serving.
 
-Link: https://www.simplyrecipes.com/recipes/baked_ziti/
+Servings: 12
 
 Category: Meals
 
-Servings: 12
+Link: https://www.simplyrecipes.com/recipes/baked_ziti/
 
-Tags: Italian, Meat, Christmas
+Tags: Italian, Meat

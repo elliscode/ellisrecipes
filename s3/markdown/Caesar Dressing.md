@@ -1,4 +1,5 @@
 # Caesar Dressing
+
 ## Ingredients
 - `2` small garlic cloves, minced
 - `1` teaspoon anchovy paste (see note)
@@ -12,10 +13,10 @@
 ## Instructions
 - In a medium bowl, whisk together the garlic, anchovy paste, lemon juice, Dijon mustard and Worcestershire sauce. Add the mayonnaise, Parmigiano-Reggiano, salt and pepper and whisk until well combined. Taste and adjust to your liking. The dressing will keep well in the fridge for about a week.
 
-Link: https://www.onceuponachef.com/recipes/caesar-salad-dressing.html
+Servings: 8
 
 Category: Dips And Sauces
 
-Servings: 8
+Link: https://www.onceuponachef.com/recipes/caesar-salad-dressing.html
 
-Tags: Fish, Christmas
+Tags: Fish

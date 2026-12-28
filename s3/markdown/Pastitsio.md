@@ -23,7 +23,7 @@
 ### Greek Bechamel:
 
 - `100` g / `7` TBSP butter , unsalted
-- `3/4` cup flour , plain/all purpose
+- `3/4` cup bread flour
 - `1` litre / `4` cups milk , whole/full fat best but low fat ok
 - `1/8` tsp nutmeg , preferably freshly grated
 - `1/2` tsp salt
@@ -77,5 +77,4 @@ Category: Meals
 
 Link: https://www.recipetineats.com/pastitsio-greek-beef-pasta-bake/
 
-Tags: Greek, meat
-
+Tags: Greek, meat, Christmas

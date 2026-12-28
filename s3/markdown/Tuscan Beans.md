@@ -26,5 +26,4 @@ Category: Meals
 
 Link: https://www.nourish-and-fete.com/tuscan-white-bean-skillet/
 
-Tags: Italian, Vegan, Christmas
-
+Tags: Italian, Vegan

@@ -18,10 +18,10 @@
 - Bake until golden, turning once halfway through cooking in order to brown all sides of the croutons.  Cooking time will depend on the thickness of the cubes, so watch to be sure that they do not burn. (Mine generally take between 15-20 minutes.)
 - Remove from oven, and let cool completely.  Use immediately, or store in an air-tight container for up to 1 week.
 
-Link: https://www.gimmesomeoven.com/how-to-make-homemade-croutons/#tasty-recipes-60338
+Servings: 16
 
 Category: Ingredients
 
-Servings: 16
+Link: https://www.gimmesomeoven.com/how-to-make-homemade-croutons/#tasty-recipes-60338
 
-Tags: Vegan, Christmas
+Tags: Vegan

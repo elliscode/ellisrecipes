@@ -34,5 +34,4 @@ Category: Meals
 
 Link: https://www.lemonsforlulu.com/spanakopita-quick-and-easy/
 
-Tags: Greek, Vegetarian
-
+Tags: Greek, Vegetarian, Christmas
