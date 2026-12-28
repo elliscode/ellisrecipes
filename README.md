@@ -2,9 +2,45 @@
 
 All of the website files are located in the s3 folder, which should be put in an S3 bucket
 
-There is one lambda function here, that will generate a new index.html based on all of the markdown files in the markdown directory of the s3 bucket you create
+There is one lambda function here (`lambda/`), that will generate these from the markdown files in the markdown directory of the s3 bucket you create:
+
+- `index.html`, with only the title of each recipe. The browser fetches a recipe's markdown file and formats it (`s3/js/recipe-tools.js`) when its card is opened
+- `search-index.json`, the words in each recipe, so that search finds ingredients too
+- `<path>/index.html`, a full page for each recipe that asks for one, from `lambda/recipe_page.html`
 
 ![markdown files are fed into the lambda, which generates the index.html file](flow.png)
+
+# Giving a recipe its own page
+
+Add a comment with JSON in it under the recipe's title. Only `path` is required:
+
+```
+# Pastitsio
+
+<!--
+{
+    "path": "pastitsio",
+    "image": "img/pastitsio.jpg",
+    "blog": "blog/pastitsio.md",
+    "subtitle": "Greek baked pasta",
+    "time": "2 hours",
+    "calories": "600"
+}
+-->
+```
+
+- `path`: the page is at `https://recipes.elliscode.com/pastitsio/`. Letters, numbers, `_` and `-` only, and not the name of a site folder such as `img`. Anything else is ignored, and the reason is in the lambda's log. If you change or remove it, the old page is deleted
+- `image`: a file in `s3/img/`, also used for link previews. Use a JPG of 1920 x 1008, ideally under 300 KB, with the location metadata removed. Without one, `img/recipe-placeholder.svg` is shown
+- `blog`: a markdown file in `s3/blog/`, shown under the recipe. It can have headings, paragraphs, lists, links, images, bold and italic
+- file names are case-sensitive
+
+The "About the author" text at the bottom of every page is in `lambda/recipe_page.html`, and its photo is `s3/img/ellis.jpg`.
+
+# Preview
+
+To see the site on your computer before releasing it, run this and open http://localhost:8000:
+
+`uv run --no-project --python 3.14 --with boto3 python scripts/preview.py`
 
 # MCP server
 
@@ -12,7 +48,7 @@ There is one lambda function here, that will generate a new index.html based on 
 
 - `upload_recipe(markdown)` adds a recipe, and refuses to overwrite an existing one
 - `get_recipe(title)` returns a recipe's markdown and version, or suggests similar titles
-- `update_recipe(file, version, markdown)` replaces a recipe, if it hasn't changed since `get_recipe` read it. It can't rename or delete
+- `update_recipe(file, version, markdown)` replaces a recipe, if it hasn't changed since `get_recipe` read it. It can't rename or delete, or remove the comment that gives a recipe its own page
 
 Uploads and edits must be in the right format:
 

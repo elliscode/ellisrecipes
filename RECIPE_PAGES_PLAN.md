@@ -25,15 +25,17 @@ Checked on the live site: `/brussel-sprouts/` already looks for `brussel-sprouts
 ```
 <!--
 {
-    "path": "brussel-sprouts",
-    "image": "img/brussels.JPG",
-    "blog": "blog/brussel-sprouts.md",
-    "subtitle": "With olive oil and black pepper",
-    "time": "25 minutes",
-    "calories": "120"
+    "path": "pastitsio",
+    "image": "img/pastitsio.jpg",
+    "blog": "blog/pastitsio.md",
+    "subtitle": "Greek baked pasta",
+    "time": "2 hours",
+    "calories": "600"
 }
 -->
 ```
+
+The subtitle, time and calories above are made-up examples.
 
 - It can be on one line or several, and `<!---` works too. I'd put it directly under the title. Comments never appear in the rendered recipe.
 - `path` must fully match `[a-zA-Z0-9_-]+`. If it doesn't, or the JSON is broken, the recipe is a standard one and the reason is logged.
@@ -62,9 +64,9 @@ The template image isn't in the repo. It is a white page with a full-width food 
 
 Top to bottom:
 1. **Ad bar:** 60px, sticky, ad centred.
-2. **Photo:** full width, cropped to a maximum height (about 480px desktop, 260px mobile, 120px KaiOS). A simple placeholder, `img/recipe-placeholder.svg`, is used if there's no image; swap in your own later.
+2. **Photo:** full width, cropped to a maximum height (about 640px desktop, 260px mobile, 120px KaiOS). A simple placeholder, `img/recipe-placeholder.svg`, is used if there's no image; swap in your own later.
 3. **Title, subtitle, bordered info bar.**
-4. **Recipe:** ingredients left and numbered directions right; servings scaling, print, share, source link and tags are kept.
+4. **Recipe:** ingredients left and numbered directions right; servings scaling, print, share and tags are kept. The source link is only on the main page's card.
 5. **Notes box**, if the recipe has a notes section.
 6. **Blog**, if set. Supports headings, paragraphs, lists, links, bold, italic and images.
 
@@ -74,7 +76,7 @@ Top to bottom:
 | Under 600px | Ingredients, then directions |
 | 240px | Same order, with smaller text, tight margins and a compact info bar |
 
-"Instructions" counts as directions. Eight recipes lack the standard two sections (e.g. Bolognese); given a page, they'd use one column. Printing hides the ad, photo and blog. Fonts are ones already on devices, so nothing extra downloads.
+"Instructions" counts as directions. Eight recipes lack the standard two sections (e.g. Bolognese); given a page, they'd use one column. Printing hides the ad, photo and blog. The title is in Bodoni Moda, and the subtitle and headings in Cormorant Garamond, from Google Fonts. All other text, and everything on KaiOS-sized screens, uses fonts already on the device.
 
 ### 4. MCP server: `mcp/lambda/recipes_mcp/recipes.py`, `mcp.py`
 ChatGPT or Claude could drop the comment while editing a recipe, which would delete its page. So `parse` will accept the comment anywhere and save it under the title, and `update` will reject an edit that loses it. The tool descriptions will say to keep it.
@@ -82,7 +84,8 @@ ChatGPT or Claude could drop the comment while editing a recipe, which would del
 ### 5. Other files
 - `release.sh`: exclude `search-index.json` and `.pages` from the `--delete` sync, which would otherwise remove them. Generated pages are already covered by `*index.html`.
 - Copy in `s3/img/placeholder-ad.png` (from `kaios-shared-list`) and `s3/js/kaiads.v5.min.js` (from `foursure`).
-- `s3/markdown/Brussel Sprouts.md`: add a comment with only `path`, as the first real page. The photo and blog post aren't in the repo, so add those fields when you have them. Resize photos to about 1600px wide first; phone originals are slow on KaiOS.
+- `s3/markdown/Pastitsio.md`: add a comment with `path` and `image`, as the first real page. The photo is ready at `s3/img/pastitsio.jpg`. Add `blog`, `subtitle`, `time` and `calories` when you have them.
+- Photos for later recipes: JPG, 1920 x 1008 (also the OpenGraph shape), ideally under 300 KB, with location metadata removed. Phone originals are slow on KaiOS and can contain GPS coordinates.
 - New `scripts/preview.py`: runs the real generator against the local `s3/` folder and serves the result, without AWS.
 - Update `README.md` and `DEPLOYMENT_STEPS.md`.
 

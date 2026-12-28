@@ -10,7 +10,7 @@ from .logger import log
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
-SERVER_INFO = {"name": "ellisrecipes-mcp", "title": "Ellis Recipes", "version": "1.1.0"}
+SERVER_INFO = {"name": "ellisrecipes-mcp", "title": "Ellis Recipes", "version": "1.2.0"}
 
 INSTRUCTIONS = (
     "Adds, reads and edits recipes on the user's recipe website, Ellis Recipes. Use upload_recipe when the user "
@@ -131,6 +131,8 @@ UPDATE_RECIPE_TOOL = {
         "- Send the full recipe, not a diff or an excerpt. Anything you leave out is deleted from the site.\n"
         "- Change only what the user asked for. Copy everything else exactly, including wording, typos and notes.\n"
         "- Keep the title as it is. Recipes can't be renamed.\n"
+        "- Some recipes have a '<!-- { ... } -->' comment under the title, with the settings of the recipe's own page. "
+        "Copy it exactly, unless the user asks to change it.\n"
         "- A few old recipes lack a required line at the bottom. If one is reported missing, ask the user what it "
         "should be.\n\n"
         "The result must be in this format:\n\n"

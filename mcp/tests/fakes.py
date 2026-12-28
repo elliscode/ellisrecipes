@@ -97,6 +97,8 @@ class FakeS3:
         self.puts.append(Key)
 
     def get_object(self, Bucket, Key):
+        if Key not in self.objects:
+            raise ClientError({"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "GetObject")
         return {"Body": io.BytesIO(self.objects[Key]), "ETag": self.etag(Key)}
 
     def list_objects_v2(self, Bucket, Prefix, ContinuationToken="0"):

@@ -227,3 +227,50 @@ If you set this up before `get_recipe` and `update_recipe` existed, do these in 
 3. **Deploy both Lambdas.** `./release.sh l` makes the generator pick up recipes saved while it is running, and `./release.sh m` adds the tools.
 4. **Refresh the tools.** In ChatGPT: **Plugins** → the plugin → **Settings** → **Refresh tools**, at the bottom. In Claude: **Plugins** → Ellis Recipes → the **...** menu. Then start a new chat.
 5. **Test.** Ask for a small change to a recipe, check the site after about a minute, then run `./release.sh s`. It should print `Updated recipe, remember to commit it`, and `git diff` should show only that change.
+
+## Upgrading: recipe pages (version 1.2.0)
+
+Do these in order. The new site depends on step 1, so don't deploy before it.
+
+1. **Generator permissions.** Lambda console → `ellisrecipes-generate` → **Configuration → Permissions** → click the role name. Its policies must allow at least this. If they already allow `s3:*` on the bucket, there is nothing to change.
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Sid": "ListSite",
+         "Effect": "Allow",
+         "Action": "s3:ListBucket",
+         "Resource": "arn:aws:s3:::daniel-townsend-ellisrecipes"
+       },
+       {
+         "Sid": "ReadSources",
+         "Effect": "Allow",
+         "Action": "s3:GetObject",
+         "Resource": [
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/markdown/*",
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/blog/*",
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/.pages"
+         ]
+       },
+       {
+         "Sid": "WriteSite",
+         "Effect": "Allow",
+         "Action": ["s3:PutObject", "s3:DeleteObject"],
+         "Resource": [
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/index.html",
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/*/index.html",
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/search-index.json",
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/.pages",
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/.processing"
+         ]
+       }
+     ]
+   }
+   ```
+
+2. **Blog trigger.** On the same Lambda, **Configuration → Triggers → Add trigger → S3**: this bucket, **All object create events**, prefix `blog/`. Never add a trigger without a prefix: the Lambda writes to this bucket, so it would keep triggering itself.
+3. **Deploy.** `./release.sh ls`. Recipes may not open for about a minute, until the new `index.html` has been generated.
+4. **Check it.** Open https://recipes.elliscode.com/pastitsio/, and search the main page for an ingredient. If something is missing, look for `ERROR` in `aws logs tail /aws/lambda/ellisrecipes-generate --since 10m`.
+5. **MCP server.** `./release.sh m`, then refresh the tools in ChatGPT and Claude as in step 4 of the previous upgrade. This stops an edit from removing a recipe's page.

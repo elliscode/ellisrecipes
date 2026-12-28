@@ -1,0 +1,487 @@
+/* A recipe's own page. This has to work on KaiOS 2.5 (Firefox 48), so no grid, flex gap or min()/clamp(). */
+* {
+    box-sizing: border-box;
+    font-family: Georgia, 'Times New Roman', Times, serif;
+}
+/* The rest of the text is in the device's own font, because these are hard to read when small */
+h2,
+h3,
+h4,
+h2 *,
+h3 *,
+h4 *,
+.subtitle {
+    font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', Times, serif;
+    font-variant-numeric: lining-nums; /* otherwise 1 looks like a small I */
+}
+html {
+    -webkit-text-size-adjust: 100%;
+}
+body {
+    margin: 0;
+    color: black;
+    background-color: white;
+    font-size: 18px;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+}
+a {
+    color: inherit;
+}
+#ad-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    height: 60px;
+    background-color: #333;
+}
+#ad-container {
+    width: 240px;
+    height: 60px;
+    margin: 0 auto;
+    overflow: hidden;
+}
+.nav-selectable-ad,
+.nav-selectable-ad img {
+    display: block;
+    width: 240px;
+    height: 60px;
+}
+.nav-selectable-ad img {
+    object-fit: cover;
+}
+#photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 640px;
+    object-fit: cover;
+}
+main,
+.blog {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 0 24px 32px 24px;
+}
+h1 {
+    margin: 36px 0 0 0;
+    font-family: 'Bodoni Moda', 'Bodoni 72', Didot, Georgia, serif;
+    font-size: 76px;
+    font-weight: bold;
+    line-height: 1.15;
+    letter-spacing: 0.06em;
+    text-align: center;
+}
+.subtitle {
+    margin: 12px 0 0 0;
+    font-size: 28px;
+    font-style: italic;
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: center;
+}
+.facts {
+    display: flex;
+    margin: 28px 0 0 0;
+    padding: 12px 0;
+    border: 1px solid black;
+    list-style: none;
+}
+.facts li {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    font-size: 19px;
+}
+.facts li + li {
+    border-left: 2px solid black;
+}
+.facts svg {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    margin-right: 10px;
+    fill: none;
+    stroke: black;
+    stroke-width: 1.5;
+}
+.tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 16px;
+}
+.scale,
+.actions {
+    display: flex;
+    align-items: center;
+    margin: 4px 0;
+}
+.tools img {
+    display: block;
+    width: 46px;
+    height: 46px;
+    margin-left: 6px;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+}
+.actions > img:first-child {
+    margin-left: 0;
+}
+#servings {
+    width: 74px;
+    height: 46px;
+    margin-left: 8px;
+    padding: 0 10px;
+    font-size: 20px;
+    border: 1px solid rgb(118, 118, 118);
+    border-radius: 10px;
+}
+h2 {
+    margin: 32px 0 12px 0;
+    font-size: 38px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+h3,
+h4 {
+    margin: 20px 0 6px 0;
+    font-size: 27px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+main ul,
+main ol {
+    margin: 0;
+}
+main section li {
+    margin-top: 8px;
+}
+.ingredients ul {
+    padding: 0;
+    list-style: none;
+}
+.directions ol,
+.notes ul,
+.other ul {
+    padding-left: 28px;
+}
+.columns {
+    display: flex;
+}
+.left {
+    width: 36%;
+    padding-right: 40px;
+}
+.right {
+    width: 64%;
+}
+.notes {
+    margin-top: 32px;
+    padding: 0 20px 16px 20px;
+    border: 1px solid black;
+}
+.notes h2 {
+    margin-top: 12px;
+}
+.tags {
+    margin: 28px 0 0 0;
+}
+.tag {
+    display: inline-block;
+    margin: 0 8px 8px 0;
+    padding: 2px 10px;
+    border: 1px solid black;
+    font-size: 15px;
+    text-transform: capitalize;
+}
+.blog {
+    max-width: 760px;
+    padding-bottom: 48px;
+}
+.blog:before {
+    content: '';
+    display: block;
+    border-top: 1px solid black;
+}
+.blog h2 {
+    margin-top: 40px;
+    font-size: 52px;
+    font-weight: 700;
+    text-transform: none;
+}
+.blog h3 {
+    margin-top: 36px;
+    font-size: 40px;
+    line-height: 1.2;
+}
+.blog h4 {
+    margin-top: 26px;
+    font-size: 31px;
+    line-height: 1.2;
+}
+.blog p {
+    margin: 10px 0 0 0;
+}
+.blog img {
+    display: block;
+    max-width: 100%;
+    margin: 16px auto;
+}
+.author {
+    display: flex;
+    align-items: center;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0 24px 48px 24px;
+}
+.author img {
+    flex-shrink: 0;
+    width: 170px;
+    height: 170px;
+    margin-right: 28px;
+    border-radius: 50%;
+}
+.author h2 {
+    margin: 0;
+    font-size: 34px;
+    font-weight: 700;
+    text-transform: none;
+}
+.author p {
+    margin: 8px 0 0 0;
+}
+#info {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    padding: 10px;
+    border: 2px solid black;
+    border-radius: 10px;
+    background-color: white;
+    font-size: 20px;
+}
+#info.lightgreen {
+    border-color: rgb(0, 206, 0);
+    background-color: rgb(174, 255, 174);
+}
+@media (max-width: 599px) {
+    #photo {
+        max-height: 260px;
+    }
+    main,
+    .blog {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+    body {
+        font-size: 17px;
+    }
+    h1 {
+        margin-top: 24px;
+        font-size: 46px;
+        letter-spacing: 0.03em;
+    }
+    .subtitle {
+        font-size: 22px;
+    }
+    .facts li {
+        padding: 0 6px;
+        font-size: 16px;
+        line-height: 1.2;
+    }
+    .facts svg {
+        width: 22px;
+        height: 22px;
+        margin-right: 6px;
+    }
+    h2 {
+        font-size: 34px;
+    }
+    h3,
+    h4 {
+        font-size: 25px;
+    }
+    .blog h2 {
+        font-size: 42px;
+    }
+    .blog h3 {
+        font-size: 34px;
+    }
+    .blog h4 {
+        font-size: 28px;
+    }
+    .author {
+        display: block;
+        padding: 0 16px 32px 16px;
+        text-align: center;
+    }
+    .author img {
+        width: 140px;
+        height: 140px;
+        margin: 0 0 12px 0;
+    }
+    .author h2 {
+        font-size: 31px;
+    }
+    .columns {
+        display: block;
+    }
+    .left,
+    .right {
+        width: auto;
+        padding: 0;
+    }
+}
+/* KaiOS */
+@media (max-width: 320px) {
+    body {
+        font-size: 14px;
+        line-height: 1.35;
+    }
+    #photo {
+        max-height: 120px;
+    }
+    main,
+    .blog {
+        padding: 0 6px 12px 6px;
+    }
+    h1 {
+        margin-top: 8px;
+        font-size: 28px;
+        letter-spacing: 0;
+    }
+    .subtitle {
+        margin-top: 2px;
+        font-size: 15px;
+    }
+    .facts {
+        margin-top: 8px;
+        padding: 4px 0;
+    }
+    .facts li {
+        padding: 0 3px;
+        font-size: 12px;
+    }
+    .facts li + li {
+        border-left-width: 1px;
+    }
+    .facts svg {
+        width: 14px;
+        height: 14px;
+        margin-right: 3px;
+    }
+    .tools {
+        margin-top: 6px;
+    }
+    .tools img {
+        width: 30px;
+        height: 30px;
+        margin-left: 4px;
+    }
+    #servings {
+        width: 48px;
+        height: 30px;
+        margin-left: 4px;
+        padding: 0 4px;
+        font-size: 15px;
+        border-radius: 6px;
+    }
+    h2 {
+        margin: 14px 0 4px 0;
+        font-size: 21px;
+    }
+    h3,
+    h4 {
+        margin: 10px 0 2px 0;
+        font-size: 17px;
+    }
+    .blog h2 {
+        margin-top: 14px;
+        font-size: 25px;
+    }
+    .blog h3 {
+        margin-top: 14px;
+        font-size: 22px;
+    }
+    .blog h4 {
+        margin-top: 10px;
+        font-size: 18px;
+    }
+    .blog p {
+        margin-top: 6px;
+    }
+    .author {
+        padding: 0 6px 12px 6px;
+    }
+    .author img {
+        width: 80px;
+        height: 80px;
+        margin-bottom: 4px;
+    }
+    .author h2 {
+        font-size: 20px;
+    }
+    .author p {
+        margin-top: 4px;
+    }
+    main section li {
+        margin-top: 4px;
+    }
+    .directions ol,
+    .notes ul,
+    .other ul {
+        padding-left: 22px;
+    }
+    .notes {
+        margin-top: 14px;
+        padding: 0 6px 6px 6px;
+    }
+    .notes h2 {
+        margin-top: 6px;
+    }
+    .tags {
+        margin-top: 12px;
+    }
+    .tag {
+        margin: 0 4px 4px 0;
+        padding: 0 5px;
+        font-size: 12px;
+    }
+    #info {
+        padding: 4px;
+        font-size: 14px;
+    }
+}
+@media print {
+    #ad-bar,
+    #photo,
+    #info,
+    .tools,
+    .blog,
+    .author {
+        display: none !important;
+    }
+    body {
+        font-size: 12pt;
+    }
+    h1 {
+        font-size: 28pt;
+    }
+    h2,
+    h3,
+    h4 {
+        page-break-after: avoid;
+    }
+    li {
+        page-break-inside: avoid;
+    }
+}

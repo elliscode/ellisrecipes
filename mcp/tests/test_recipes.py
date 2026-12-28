@@ -1,6 +1,7 @@
 import glob
 import hashlib
 import importlib.util
+import json
 import os
 import pathlib
 import re
@@ -9,6 +10,8 @@ import subprocess
 import tempfile
 import unittest
 from unittest import mock
+
+from botocore.exceptions import ClientError
 
 import fakes
 from fakes import get_tokens, json_body, mcp, request
@@ -98,6 +101,16 @@ class ParseTest(unittest.TestCase):
         self.rejects(RECIPE.replace("Servings: 6", "**Servings:** 6"), "no bold")
         self.rejects(RECIPE + "\nServings: 8\n", "more than one 'Servings:'")
 
+    def test_comments_are_kept_under_the_title(self):
+        comment = '<!--\n{\n    "path": "meatballs"\n}\n-->'
+        expected = RECIPE.replace("# Meatballs\n", f"# Meatballs\n\n{comment}\n")
+        self.assertEqual(recipes.parse(expected)[2], expected)
+        self.assertEqual(recipes.parse(f"{comment}\n{RECIPE}")[2], expected)
+        self.assertEqual(recipes.parse(f"{RECIPE}\n{comment}")[2], expected)
+        self.assertEqual(recipes.parse(RECIPE.replace("## Directions", f"{comment}\n\n## Directions"))[2], expected)
+        self.rejects(RECIPE.replace("## Directions", "<!-- oops\n## Directions"), "never closed")
+        self.rejects(comment, "nothing in it")
+
     def test_other_structure(self):
         self.rejects(RECIPE.replace("## Directions", "# Directions"), "only one H1")
         self.rejects(f"```markdown\n{RECIPE}```", "code fence")
@@ -121,14 +134,14 @@ class MatchesGeneratorTest(unittest.TestCase):
 
     def test_generator_renders_upload_with_matching_anchor(self):
         generator, _ = load_generator()
-        generator.s3 = fakes.FakeS3()
         for title in ("Meatballs", "Wendy's Mac & Cheese", "Jalapeño Dip"):
             parsed, category, markdown = recipes.parse(RECIPE.replace("# Meatballs", f"# {title}"))
-            generator.s3.objects["k"] = markdown.encode()
-            html, generated_category = generator.generate_recipe_text({"Key": "k"})
-            self.assertEqual(generated_category, "Meals")
+            recipe = generator.parse_recipe("markdown/k.md", '"abcdef123456"', markdown)
+            self.assertEqual(recipe["category"], "Meals")
             anchor = recipes.recipe_url(parsed, category).split("#")[1]
-            self.assertIn(f'<div class="card" id="{anchor}" servings="6">', html)
+            self.assertIn(
+                f'<div class="card" id="{anchor}" data-md="markdown/k.md?v=abcdef12">', generator.render_card(recipe)
+            )
 
     def test_most_existing_recipes_would_be_accepted(self):
         """Guards against rules that don't fit how the site's recipes are really written."""
@@ -315,6 +328,14 @@ class EditTest(unittest.TestCase):
         self.assert_rejected(self.update(self.EDITED.replace("# Meatballs", "# Best Meatballs")), "can't be renamed")
         self.assertEqual(self.s3.puts, [])
 
+    def test_edit_that_would_delete_the_recipes_page_is_rejected(self):
+        with_page = RECIPE.replace("# Meatballs\n", '# Meatballs\n\n<!-- {"path": "meatballs"} -->\n')
+        self.s3.objects[self.SITE] = with_page.encode()
+        self.assert_rejected(self.update(self.EDITED), "/meatballs/")
+        self.assertEqual(self.s3.puts, [])
+        self.assertNotIn("isError", self.update(with_page.replace("30 minutes", "25 minutes")))
+        self.assertNotIn("isError", self.update(with_page.replace('"meatballs"', '"best-meatballs"')))
+
     def test_invalid_or_unknown_rejected(self):
         self.assert_rejected(self.update(self.EDITED.replace("Servings: 6", "")), "'Servings: ")
         self.assert_rejected(self.update(self.EDITED, file="../index.html"), "no recipe file")
@@ -354,7 +375,7 @@ class GeneratorRebuildTest(unittest.TestCase):
 
     def test_builds_once_when_nothing_changes(self):
         self.run_handler()
-        self.assertEqual(self.s3.puts, [".processing", "index.html"])
+        self.assertEqual(self.s3.puts, [".processing", "search-index.json", "index.html"])
         self.assertNotIn(".processing", self.s3.objects)
 
     def test_builds_again_when_a_recipe_is_edited_during_the_build(self):
@@ -365,8 +386,165 @@ class GeneratorRebuildTest(unittest.TestCase):
 
         self.s3.before_put = edit
         self.run_handler()
-        self.assertEqual(self.s3.puts, [".processing", "index.html", "index.html"])
-        self.assertIn(b"25 minutes", self.s3.objects["index.html"])
+        self.assertEqual(self.s3.puts, [".processing"] + ["search-index.json", "index.html"] * 2)
+        self.assertIn(b" 25 ", self.s3.objects["search-index.json"])
+
+    def test_a_failed_build_does_not_block_later_ones(self):
+        self.s3.fail_put_prefix = "index.html"
+        with self.assertRaises(ClientError):
+            self.run_handler()
+        self.assertNotIn(".processing", self.s3.objects)
+
+
+class GeneratorPagesTest(unittest.TestCase):
+    def setUp(self):
+        self.generator, _ = load_generator()
+        self.s3 = self.generator.s3 = fakes.FakeS3()
+        self.s3.PAGE_SIZE = 1000
+
+    def add(self, comment, title="Meatballs", recipe=RECIPE):
+        text = recipe.replace("# Meatballs\n", f"# {title}\n\n{comment}\n")
+        self.s3.objects[f"markdown/{title}.md"] = text.encode()
+
+    def build(self):
+        with mock.patch("builtins.print") as printed:
+            self.generator.generate_index()
+        self.log = "\n".join(str(call.args[0]) for call in printed.call_args_list)
+        return self.s3.objects["index.html"].decode()
+
+    def pages(self):
+        return [key for key in self.s3.objects if key.endswith("/index.html")]
+
+    def page(self):
+        return self.s3.objects["meatballs/index.html"].decode()
+
+    def test_main_page_only_has_titles(self):
+        self.add('<!-- {"path": "meatballs"} -->')
+        self.add("", "Mac & Cheese")
+        index = self.build()
+        self.assertIn('data-page="/meatballs/"', index)
+        self.assertIn('data-md="markdown/Mac%20%26%20Cheese.md?v=', index)
+        self.assertIn(">Mac &amp; Cheese</h3>", index)
+        self.assertNotIn("bread crumbs", index)
+        words = json.loads(self.s3.objects["search-index.json"])["MEALS_MEATBALLS"].split()
+        self.assertLessEqual({"meatballs", "crumbs", "1/2", "christmas", "meals"}, set(words))
+        self.assertNotIn("path", " ".join(words))
+
+    def test_comment_forms(self):
+        for comment in (
+            '<!-- {"path": "meatballs"} -->',
+            '<!---\n{\n    "path": "meatballs",\n    "time": "1 hour"\n}\n-->',
+            '<!-- a note -->\n<!--{"path":"meatballs"}-->',
+        ):
+            self.s3.objects.clear()
+            self.add(comment)
+            self.build()
+            self.assertEqual(self.pages(), ["meatballs/index.html"], comment)
+            self.assertNotIn("a note", self.page())
+            self.assertEqual(recipes.page_path(comment), "meatballs")
+
+    def test_bad_paths_are_ignored(self):
+        for comment in (
+            '<!-- {"path": "../x"} -->',
+            '<!-- {"path": "a b"} -->',
+            '<!-- {"path": "a\\n"} -->',
+            '<!-- {"path": ""} -->',
+            '<!-- {"path": 5} -->',
+            '<!-- {"path": "CSS"} -->',
+            '<!-- {"path": "x",} -->',
+            '<!-- {"image": "img/a.jpg"} -->',
+        ):
+            self.add(comment)
+            self.assertNotIn("data-page", self.build(), comment)
+            self.assertEqual(self.pages(), [], comment)
+
+    def test_first_recipe_keeps_a_duplicate_path(self):
+        self.add('<!-- {"path": "dinner"} -->', "Apples")
+        self.add('<!-- {"path": "dinner"} -->', "Bananas")
+        self.assertEqual(self.build().count("data-page"), 1)
+        self.assertIn(b"<h1>Apples</h1>", self.s3.objects["dinner/index.html"])
+        self.assertIn("another recipe already uses it", self.log)
+
+    def test_old_pages_are_deleted_but_only_ours(self):
+        self.s3.objects["handmade/index.html"] = b"hi"
+        self.add('<!-- {"path": "old"} -->')
+        self.build()
+        self.add('<!-- {"path": "new"} -->')
+        self.build()
+        self.assertEqual(sorted(self.pages()), ["handmade/index.html", "new/index.html"])
+        self.add("")
+        self.build()
+        self.assertEqual(self.pages(), ["handmade/index.html"])
+
+    def test_page_contents(self):
+        self.s3.objects["blog/meatballs.md"] = (
+            b"# Why <I> like it\n\nOne **bold** and\n*italic* [link](https://x.com/a_b_c).\n\n- a\n- b\n\n"
+            b"![Pan](img/pan.jpg) [bad](javascript:alert)\n"
+        )
+        self.add(
+            '<!-- {"path": "meatballs", "image": "img/my balls.jpg", "blog": "blog/meatballs.md", '
+            '"subtitle": "With <b>sauce", "time": "30 minutes", "calories": 200} -->'
+        )
+        self.build()
+        page = self.page()
+        for text in (
+            '<img id="photo" src="/img/my%20balls.jpg" alt="Meatballs"',
+            '<meta property="og:image" content="https://recipes.elliscode.com/img/my%20balls.jpg">',
+            '<link rel="canonical" href="https://recipes.elliscode.com/meatballs/">',
+            "With &lt;b&gt;sauce",
+            "30 minutes",
+            "200 calories",
+            '<div class="left"><section class="ingredients"><h2>Ingredients</h2><ul><li><span originalvalue="1/2"',
+            '<div class="right"><section class="directions"><h2>Directions</h2><ol><li>Bake',
+            "<h2>Why &lt;I&gt; like it</h2><p>One <strong>bold</strong> and <em>italic</em> "
+            '<a href="https://x.com/a_b_c">link</a>.</p><ul><li>a</li><li>b</li></ul>',
+            '<img src="/img/pan.jpg" alt="Pan"> <a href="#">bad</a>',
+        ):
+            self.assertIn(text, page)
+        self.assertNotIn("allrecipes.com", page)
+
+    def test_page_without_optional_things(self):
+        self.add('<!-- {"path": "meatballs", "image": "https://x.com/a.jpg", "blog": "blog/missing.md"} -->')
+        self.build()
+        self.assertIn('src="/img/recipe-placeholder.svg"', self.page())
+        self.assertIn('class="author"', self.page())
+        for text in ("og:image", "calories", 'class="blog"', 'class="subtitle"'):
+            self.assertNotIn(text, self.page())
+
+    def test_notes_and_missing_sections(self):
+        lines = ["## Equipment", "- pan", "## Ingredients", "- egg", "## Instructions", "- fry", "## Recipe Notes:", "- hot"]
+        html = self.generator.render_sections(lines)
+        order = [html.index(text) for text in ("Equipment", 'class="columns"', "Ingredients", "Instructions", 'class="notes"')]
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn("columns", self.generator.render_sections(["## Ingredients", "- egg", "## Preparation", "- fry"]))
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class FormatterMatchesGeneratorTest(unittest.TestCase):
+    def test_cards_and_pages_format_every_recipe_the_same(self):
+        """formatRecipe in recipe-tools.js formats cards, and render_lines in lambda_function.py formats pages."""
+        generator, _ = load_generator()
+        files = sorted(glob.glob(os.path.join(REPO, "s3", "markdown", "*.md")))
+        script = (
+            "const fs = require('fs'); const [tools, ...files] = process.argv.slice(1);"
+            "const format = new Function(fs.readFileSync(tools, 'utf8') + '; return formatRecipe;')();"
+            "console.log(JSON.stringify(files.map(f => format(fs.readFileSync(f, 'utf8'), 'id', 'url', null).html)));"
+        )
+        tools = os.path.join(REPO, "s3", "js", "recipe-tools.js")
+        done = subprocess.run(["node", "-e", script, tools, *files], capture_output=True, text=True, check=True)
+        for path, card in zip(files, json.loads(done.stdout), strict=True):
+            with mock.patch("builtins.print"):
+                recipe = generator.parse_recipe("k", "", pathlib.Path(path).read_text(encoding="utf-8"))
+            html = ""
+            lines = []
+            for line in [*recipe["lines"], None]:
+                if line is None or line.startswith("## "):
+                    html += generator.render_lines(lines, "ul").replace("h4>", "h6>").replace("h3>", "h5>")
+                    html += f"<h4>{generator.escape(line.strip('# '))}</h4>" if line else ""
+                    lines = []
+                else:
+                    lines.append(line)
+            self.assertIn(html + '<div class="close-div">', card, os.path.basename(path))
 
 
 class CollectInboxTest(unittest.TestCase):

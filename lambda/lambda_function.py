@@ -1,10 +1,25 @@
 import boto3
+import hashlib
+import json
+import os
 import re
 import time
 from html import escape
+from string import Template
+from urllib.parse import quote
+
+from botocore.exceptions import ClientError
 
 BUCKET_NAME = 'daniel-townsend-ellisrecipes'
+SITE_URL = 'https://recipes.elliscode.com'
 PROCESSING_FILE_NAME = '.processing'
+# The paths of the recipe pages written by the last run, so that pages no longer wanted can be deleted.
+PAGES_FILE_NAME = '.pages'
+SEARCH_INDEX_FILE_NAME = 'search-index.json'
+# Folders of the site itself, which a recipe page must not be written into.
+RESERVED_PATHS = ('css', 'js', 'img', 'markdown', 'blog', 'mcp-inbox')
+COMMENT_RE = re.compile(r'<!--(.*?)-->', re.DOTALL)
+PATH_RE = re.compile(r'[a-zA-Z0-9_-]+')
 s3 = boto3.client('s3')
 temp_path = '/tmp/index.html'
 
@@ -20,12 +35,14 @@ def lambda_handler(event, context):
     
     write_processing_file(bucket=BUCKET_NAME)
     
-    print("Sleeping for 20 seconds to wait for all files to exist")
-    time.sleep(20)
+    # If this file were left behind after an error, every later run would be skipped
+    try:
+        print("Sleeping for 20 seconds to wait for all files to exist")
+        time.sleep(20)
 
-    built_from = generate_index()
-
-    delete_processing_file(bucket=BUCKET_NAME)
+        built_from = generate_index()
+    finally:
+        delete_processing_file(bucket=BUCKET_NAME)
 
     # Anything saved while we were building was skipped by the check at the top. Now that the
     # processing file is gone, later saves start their own run, so one more pass is enough.
@@ -40,7 +57,7 @@ def lambda_handler(event, context):
 
 
 def generate_index():
-    """Writes index.html from the recipes in the bucket. Returns the versions it was built from."""
+    """Writes index.html, the search index and the recipe pages. Returns the versions they were built from."""
     built_from = list_recipe_versions()
 
     standard_categories = [
@@ -64,14 +81,19 @@ def generate_index():
     print(f'Finished generating keys for grouped_text dict!')
     
     print(f'Fetching all files from the {BUCKET_NAME}/markdown/ directory...')
-    files = s3.list_objects_v2(Bucket=BUCKET_NAME, Prefix='markdown/')
-    for file in files.get('Contents', []):
-        recipe_text, category = generate_recipe_text(file)
-        if category not in grouped_text:
-            grouped_text[category] = []
-        grouped_text[category].append(recipe_text)
+    recipes = []
+    for key, etag in built_from.items():
+        if key.startswith('markdown/') and key.endswith('.md'):
+            text = s3.get_object(Bucket=BUCKET_NAME, Key=key)['Body'].read().decode('utf-8')
+            recipes.append(parse_recipe(key, etag, text))
     print(f'Finished fetching all files from the {BUCKET_NAME}/markdown/ directory!')
     
+    generate_pages(recipes)
+    search_index_url = generate_search_index(recipes)
+
+    for recipe in recipes:
+        grouped_text.setdefault(recipe['category'], []).append(render_card(recipe))
+
     print(f'Writing file to {temp_path}...')
     with open(temp_path, 'w') as f:
         f.write('''
@@ -84,7 +106,7 @@ def generate_index():
     <meta name="author" content="elliscode.com">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/png" href="img/favicon.png">
-    <link rel="stylesheet" href="css/stylesheet.css?v=003">
+    <link rel="stylesheet" href="css/stylesheet.css?v=004">
     <link rel="stylesheet" href="css/loader.css?v=002">
     <link rel="stylesheet" href="css/responsive.css?v=002">
     <noscript>
@@ -98,7 +120,9 @@ def generate_index():
             <img id="set-screen-lock" class="screen-lock-off" src="img/transparent.png" alt="Set screen lock">
         </div>
         <div id="search-group" style="display: block;">
-            <input input-group-name="recipes" type="text" id="search" placeholder="Search...">
+            <input input-group-name="recipes" type="text" id="search" placeholder="Search..." data-index="''')
+        f.write(search_index_url)
+        f.write('''">
             <button id="search-clear">&times;</button>
         </div>
         <div id="recipes" style="display: block;">
@@ -114,7 +138,8 @@ def generate_index():
     <div id="info">
         <p>text copied</p>
     </div>
-    <script src="js/ellisrecipes.js?v=007"></script>
+    <script src="js/recipe-tools.js?v=001"></script>
+    <script src="js/ellisrecipes.js?v=008"></script>
     <script src="js/arrow-navigation.js?v=004"></script>
 </body>
 </html>''')
@@ -135,91 +160,304 @@ def generate_index():
 
 
 def list_recipe_versions():
-    files = s3.list_objects_v2(Bucket=BUCKET_NAME, Prefix='markdown/')
-    return {file['Key']: file['ETag'] for file in files.get('Contents', [])}
+    versions = {}
+    for prefix in ('markdown/', 'blog/'):
+        files = s3.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)
+        versions.update({file['Key']: file['ETag'] for file in files.get('Contents', [])})
+    return versions
 
 
-def generate_recipe_text(file):
-    in_list = False
-    key = file['Key']
-    title = file['Key']
-    servings = '1'
-    category = 'Uncategorized'
-    link = ''
-    tags = []
-    content = ''
-    data = s3.get_object(Bucket=BUCKET_NAME, Key=file['Key'])
-    lines = data['Body'].read().decode('utf-8').splitlines()
-    for line in lines:
-        line = escape(line.strip())
-        if len(line) == 0:
-            continue
-        if not line.startswith('-') and in_list:
-            content += f'</ul>'
-            in_list = False
+def parse_recipe(key, etag, text):
+    """Splits a recipe's markdown into its title, metadata, page settings and body lines. Nothing is escaped yet."""
+    recipe = {
+        'key': key,
+        'version': etag.strip('"')[:8],
+        'title': key,
+        'servings': '1',
+        'category': 'Uncategorized',
+        'link': '',
+        'tags': [],
+        'page': parse_page_settings(key, text),
+        'lines': [],
+    }
+    for line in COMMENT_RE.sub('', text).splitlines():
+        line = line.strip()
         if line.startswith('# '):
-            text = line.strip('# ')
-            title = f'{text}'
-        elif line.startswith('## '):
-            text = line.strip('# ')
-            content += f'<h4>{text}</h4>'
-        elif line.startswith('### '):
-            text = line.strip('# ')
-            content += f'<h5>{text}</h5>'
-        elif line.startswith('#### '):
-            text = line.strip('# ')
-            content += f'<h6>{text}</h6>'
+            recipe['title'] = line.strip('# ')
         elif line.startswith('Servings:'):
-            servings = line[9:].strip()
+            recipe['servings'] = line[9:].strip()
         elif line.startswith('Category:'):
-            category = line[9:].strip()
+            recipe['category'] = line[9:].strip()
         elif line.startswith('Link:'):
-            link = line[5:].strip()
+            recipe['link'] = line[5:].strip()
         elif line.startswith('Tags:'):
-            text = line[5:].strip()
-            for item in text.split(','):
-                tags.append(item.strip())
-        else:
-            if line.startswith('-'):
-                if not in_list:
-                    content += f'<ul>'
-                in_list = True
-                text = line.strip('- ')
-            else:
-                text = line.strip()
-            text = re.sub(r'`([0-9/\.\s]+)`', r'<span originalvalue="\1" class="quantity">\1</span>', text)
-            if in_list:
-                content += f'<li>{text}</li>'
-            else:
-                content += f'<p>{text}</p>'
-    div_id = re.sub(r'[^a-zA-Z0-9]+', '_', category.upper() + '_' + title.upper())
-    serving_string =  f'<div class="servings">'
-    serving_string += f'<label>Servings: </label>'
-    serving_string += f'<input originalvalue="{servings}" type="tel" onkeydown="forceToDecimal(event)" >'
-    serving_string += f'<img class="reset" src="img/reset.png" related="{div_id}">'
-    serving_string += f'<img class="halve" src="img/divide_by_two.png" related="{div_id}">'
-    serving_string += f'<img class="double" src="img/times_two.png" related="{div_id}">'
-    serving_string += f'</div>'
-    close = '<div class="close-div"><button class="close-recipe">&times;</button></div>'
-    output =  f'<div class="card" id="{div_id}" servings="{servings}">'
-    output += f'<div class="flex"><h3 input-group-name="recipes" class="title">{title}</h3></div>'
-    output += f'<div style="display:none; position: relative; padding-bottom: 50px;">'
-    output += f'{serving_string}'
-    output += f'{content}'
-    output += f'{close}'
-    output += f'<a href="{key}"><img class="copy" src="img/copy.png" related="{div_id}"></a><img class="reddit" src="img/reddit_button.png" related="{div_id}"><img class="cronometer" src="img/cronometer_button.png" related="{div_id}"><img class="ellis" src="img/print.png" related="{div_id}"><img class="share" src="img/share_button.png" related="{div_id}">'
-    if link:
-        output += f'<a class="source" href="{link}"><img class="link" src="img/link.png"></a>'
-    output += f'<div class="category" style="display: none;">Meals</div>'
-    if len(tags) > 0:
-        output += f'<div class="tags">'
-        for tag in tags:
-            output += f'<span class="tag">{tag}</span>'
-        output += f'</div>'
-    output += f'</div>'
+            recipe['tags'] = [tag.strip() for tag in line[5:].split(',') if tag.strip()]
+        elif line:
+            recipe['lines'].append(line)
+    # recipe_url in mcp/lambda/recipes_mcp/recipes.py builds the same id
+    recipe['id'] = re.sub(r'[^a-zA-Z0-9]+', '_', escape(recipe['category']).upper() + '_' + escape(recipe['title']).upper())
+    return recipe
+
+
+def parse_page_settings(key, text):
+    """The JSON in a recipe's HTML comment, or None if it has no valid path and so gets no page of its own."""
+    for comment in COMMENT_RE.findall(text):
+        comment = comment.strip().strip('-').strip()
+        if not comment.startswith('{'):
+            continue
+        try:
+            settings = json.loads(comment)
+        except ValueError as e:
+            print(f'{key}: ignoring the comment, because it is not valid JSON: {e}')
+            continue
+        if 'path' not in settings:
+            continue
+        path = settings['path']
+        if not isinstance(path, str) or not PATH_RE.fullmatch(path) or path.lower() in RESERVED_PATHS:
+            print(f'{key}: ignoring the path {path!r}, because it is not allowed')
+            continue
+        page = {'path': path}
+        for name in ('subtitle', 'time', 'calories'):
+            value = settings.get(name)
+            page[name] = str(value).strip() if isinstance(value, (str, int, float)) else ''
+        for name, folder in (('image', 'img/'), ('blog', 'blog/')):
+            value = settings.get(name) or ''
+            if value and not (isinstance(value, str) and value.startswith(folder) and '..' not in value):
+                print(f'{key}: ignoring the {name} {value!r}, because it is not in {folder}')
+                value = ''
+            page[name] = value
+        return page
+    return None
+
+
+def render_card(recipe):
+    """A card with only the title. js/ellisrecipes.js fetches the rest from data-md when it is opened."""
+    url = f'{quote(recipe["key"])}?v={recipe["version"]}'
+    page = f' data-page="/{recipe["page"]["path"]}/"' if recipe['page'] else ''
+    output =  f'<div class="card" id="{recipe["id"]}" data-md="{url}"{page}>'
+    output += f'<div class="flex"><h3 input-group-name="recipes" class="title">{escape(recipe["title"])}</h3></div>'
+    output += f'<div class="content" style="display:none; position: relative; padding-bottom: 50px;"></div>'
     output += f'<div class="pindragimg green"></div>'
     output += f'\n</div>'
-    return output, category
+    return output
+
+
+def generate_search_index(recipes):
+    """Writes every recipe's words, for the search box, since the cards only have titles. Returns its address."""
+    index = {}
+    for recipe in recipes:
+        text = ' '.join([recipe['title'], recipe['category'], *recipe['tags'], *recipe['lines']])
+        words = dict.fromkeys(text.replace('`', '').lower().split())
+        index[recipe['id']] = ' '.join(word for word in words if word.strip('#-'))
+    body = json.dumps(index, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    try:
+        s3.put_object(Bucket=BUCKET_NAME, Key=SEARCH_INDEX_FILE_NAME, Body=body, ContentType='application/json')
+    except ClientError as e:
+        print(f'ERROR: could not write {SEARCH_INDEX_FILE_NAME}, so search will only match titles: {e}')
+    return f'{SEARCH_INDEX_FILE_NAME}?v={hashlib.md5(body).hexdigest()[:8]}'
+
+
+def generate_pages(recipes):
+    """Writes <path>/index.html for each recipe that has a path, and deletes the pages of paths no longer used.
+
+    A page that can't be written is logged and skipped, because the main page matters more."""
+    paths = []
+    for recipe in recipes:
+        if not recipe['page']:
+            continue
+        path = recipe['page']['path']
+        if path in paths:
+            print(f'{recipe["key"]}: ignoring the path {path!r}, because another recipe already uses it')
+            recipe['page'] = None
+            continue
+        paths.append(path)
+        try:
+            s3.put_object(
+                Bucket=BUCKET_NAME,
+                Key=f'{path}/index.html',
+                Body=render_page(recipe).encode('utf-8'),
+                ContentType='text/html; charset=utf-8',
+            )
+        except ClientError as e:
+            print(f'ERROR: could not write the page {path}: {e}')
+            recipe['page'] = None
+
+    try:
+        previous = []
+        if 'Contents' in s3.list_objects_v2(Bucket=BUCKET_NAME, Prefix=PAGES_FILE_NAME):
+            previous = json.loads(s3.get_object(Bucket=BUCKET_NAME, Key=PAGES_FILE_NAME)['Body'].read())
+        for path in previous:
+            if path not in paths and PATH_RE.fullmatch(path):
+                print(f'Deleting the page {path}, because no recipe uses it any more')
+                s3.delete_object(Bucket=BUCKET_NAME, Key=f'{path}/index.html')
+        if previous != paths:
+            s3.put_object(Bucket=BUCKET_NAME, Key=PAGES_FILE_NAME, Body=json.dumps(paths).encode('utf-8'))
+    except ClientError as e:
+        print(f'ERROR: could not clean up old pages: {e}')
+
+
+def render_page(recipe):
+    page = recipe['page']
+    title = escape(recipe['title'])
+    image = '/' + quote(page['image']) if page['image'] else ''
+    url = f'{SITE_URL}/{page["path"]}/'
+    servings = escape(recipe['servings'])
+
+    facts = f'<li>{ICONS["servings"]}<span><span originalvalue="{servings}" class="quantity">{servings}</span> servings</span></li>'
+    if page['time']:
+        facts += f'<li>{ICONS["time"]}<span>{escape(page["time"])}</span></li>'
+    if page['calories']:
+        unit = ' calories' if re.fullmatch(r'[\d.,]+', page['calories']) else ''
+        facts += f'<li>{ICONS["calories"]}<span>{escape(page["calories"])}{unit}</span></li>'
+
+    tags = ''.join(f'<span class="tag">{escape(tag)}</span>' for tag in recipe['tags'])
+
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'recipe_page.html'), encoding='utf-8') as f:
+        template = Template(f.read())
+    return template.substitute(
+        title=title,
+        description=escape(page['subtitle']) or f'{title} recipe from Ellis Recipes',
+        url=url,
+        social_image=f'<meta property="og:image" content="{SITE_URL}{image}">' if image else '',
+        image=image or '/img/recipe-placeholder.svg',
+        image_alt=title if image else '',
+        subtitle=f'<p class="subtitle">{escape(page["subtitle"])}</p>' if page['subtitle'] else '',
+        facts=facts,
+        servings=servings,
+        markdown_url='/' + quote(recipe['key']),
+        recipe=render_sections(recipe['lines']),
+        tags=f'<p class="tags">{tags}</p>' if tags else '',
+        blog=render_blog(page['blog']),
+    )
+
+
+ICONS = {
+    'servings': '<svg viewBox="0 0 24 24"><path d="M5 2v6a2.5 2.5 0 0 0 5 0V2M7.5 2v20M17 13V2c-2.5 1.5-3.5 5-3.5 11H17v9"/></svg>',
+    'time': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
+    'calories': '<svg viewBox="0 0 24 24"><path d="M12 2c1 4 7 7 7 13a7 7 0 0 1-14 0c0-3 1.5-5 3-6 0 2 1 3 2 3 2-2 1-7 2-10z"/></svg>',
+}
+
+
+def render_sections(lines):
+    """The recipe's '## ' sections, with ingredients beside directions if it has both."""
+    sections = []
+    for line in lines:
+        if line.startswith('## '):
+            heading = line.strip('# ')
+            name = heading.lower()
+            if name.startswith('ingredients'):
+                kind = 'ingredients'
+            elif re.match(r'(directions|instructions|steps|method)\b', name):
+                kind = 'directions'
+            elif re.match(r'(recipe )?notes?\b', name):
+                kind = 'notes'
+            else:
+                kind = 'other'
+            sections.append((kind, heading, []))
+        else:
+            if not sections:
+                sections.append(('other', '', []))
+            sections[-1][2].append(line)
+
+    html = []
+    for kind, heading, section_lines in sections:
+        content = f'<h2>{escape(heading)}</h2>' if heading else ''
+        content += render_lines(section_lines, 'ol' if kind == 'directions' else 'ul')
+        html.append((kind, f'<section class="{kind}">{content}</section>'))
+
+    kinds = [kind for kind, _ in html]
+    if 'ingredients' not in kinds or 'directions' not in kinds:
+        return ''.join(section for _, section in html)
+    ingredients = ''.join(section for kind, section in html if kind == 'ingredients')
+    directions = ''.join(section for kind, section in html if kind == 'directions')
+    rest = [(i, section) for i, (kind, section) in enumerate(html) if kind not in ('ingredients', 'directions')]
+    # Things like equipment and prep stay above the directions if that's where they were written
+    before = ''.join(section for i, section in rest if i < kinds.index('directions'))
+    after = ''.join(section for i, section in rest if i > kinds.index('directions'))
+    return f'{before}<div class="columns"><div class="left">{ingredients}</div><div class="right">{directions}</div></div>{after}'
+
+
+def render_lines(lines, list_tag):
+    """The same line rules as formatRecipe in s3/js/recipe-tools.js, which formats the cards."""
+    html = ''
+    in_list = False
+    for line in lines:
+        is_item = line.startswith('-')
+        if in_list and not is_item:
+            html += f'</{list_tag}>'
+        elif is_item and not in_list:
+            html += f'<{list_tag}>'
+        in_list = is_item
+        if line.startswith('### '):
+            html += f'<h3>{escape(line.strip("# "))}</h3>'
+        elif line.startswith('#### '):
+            html += f'<h4>{escape(line.strip("# "))}</h4>'
+        else:
+            text = escape(line.strip('- ') if is_item else line)
+            text = re.sub(r'`([0-9/\.\s]+)`', r'<span originalvalue="\1" class="quantity">\1</span>', text)
+            html += f'<li>{text}</li>' if is_item else f'<p>{text}</p>'
+    return html + (f'</{list_tag}>' if in_list else '')
+
+
+def render_blog(key):
+    if not key:
+        return ''
+    try:
+        text = s3.get_object(Bucket=BUCKET_NAME, Key=key)['Body'].read().decode('utf-8')
+    except ClientError as e:
+        print(f'ERROR: could not read {key}, so its page has no blog section: {e}')
+        return ''
+    html = ''
+    paragraph = []
+    list_tag = ''
+    for line in [*COMMENT_RE.sub('', text).splitlines(), '']:
+        line = line.strip()
+        heading = re.match(r'(#{1,6})\s+(.*)', line)
+        item = re.match(r'([-*+]|\d+[.)])\s+(.*)', line)
+        if paragraph and (heading or item or not line):
+            html += f'<p>{render_inline(" ".join(paragraph))}</p>'
+            paragraph = []
+        tag = ('ol' if item.group(1)[0].isdigit() else 'ul') if item else ''
+        if list_tag and tag != list_tag and line:
+            html += f'</{list_tag}>'
+            list_tag = ''
+        if heading:
+            level = min(len(heading.group(1)) + 1, 6)
+            html += f'<h{level}>{render_inline(heading.group(2).rstrip("# "))}</h{level}>'
+        elif item:
+            if not list_tag:
+                html += f'<{tag}>'
+                list_tag = tag
+            html += f'<li>{render_inline(item.group(2))}</li>'
+        elif line:
+            paragraph.append(line)
+    if list_tag:
+        html += f'</{list_tag}>'
+    return f'<section class="blog">{html}</section>' if html else ''
+
+
+def render_inline(text):
+    """Images, links, bold and italic in a line of a blog post."""
+    # Images and links are set aside while bold and italic are done, because addresses can contain * and _
+    kept = []
+
+    def keep(html):
+        kept.append(html)
+        return f'\x00{len(kept) - 1}\x00'
+
+    def address(url):
+        if re.match(r'(https?://|mailto:|/|#)', url, re.IGNORECASE):
+            return url
+        return '#' if re.match(r'[^/?#]*:', url) else '/' + url  # e.g. img/a.jpg, since pages are in a folder
+
+    text = escape(text.replace('\x00', ''))
+    text = re.sub(r'!\[([^\]]*)\]\(([^)\s]+)\)', lambda m: keep(f'<img src="{address(m[2])}" alt="{m[1]}">'), text)
+    text = re.sub(
+        r'\[([^\]]+)\]\(([^)\s]+)\)', lambda m: keep(f'<a href="{address(m[2])}">') + m[1] + keep('</a>'), text
+    )
+    text = re.sub(r'\*\*(?=\S)(.+?)(?<=\S)\*\*', r'<strong>\1</strong>', text)
+    text = re.sub(r'(?<![\w*])([*_])(?=\S)(.+?)(?<=\S)\1(?![\w*])', r'<em>\2</em>', text)
+    return re.sub('\x00(\\d+)\x00', lambda m: kept[int(m[1])], text)
 
 
 def does_s3_file_exist(bucket: str, key: str):

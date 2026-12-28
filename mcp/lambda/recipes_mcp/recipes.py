@@ -9,6 +9,9 @@ The format is what lambda/lambda_function.py (ellisrecipes-generate) parses:
     Link: https://...        (optional)
     Tags: Italian, Meat
 
+An HTML comment under the title can hold JSON with the recipe's page settings, such as
+{"path": "meatballs"}, which gives the recipe its own page at /meatballs/.
+
 Each recipe is written twice: to markdown/, which triggers the site rebuild, and to
 mcp-inbox/, which release.sh pulls into the git repo. Without the inbox copy, the next
 `release.sh s` (an `aws s3 sync --delete`) would delete the recipe.
@@ -19,6 +22,7 @@ collect_inbox.sh tells an edit of the version in git from a real conflict.
 
 import difflib
 import hashlib
+import json
 import re
 import unicodedata
 from html import escape
@@ -52,6 +56,8 @@ MAX_TITLE_LENGTH = 100
 FIELDS = ("Servings", "Category", "Link", "Tags")
 _FIELD_RE = re.compile(r"^(Servings|Category|Link|Tags)\s*:(.*)$", re.IGNORECASE)
 _BOLD_FIELD_RE = re.compile(r"^[*_]+(Servings|Category|Link|Tags)\b", re.IGNORECASE)
+_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
+_PATH_RE = re.compile(r"[a-zA-Z0-9_-]+")
 _SERVINGS_RE = re.compile(r"^\d+(\.\d+)?$")
 
 
@@ -77,6 +83,27 @@ def _split_footer(lines):
             break
         end -= 1
     return lines[:end], found[::-1]
+
+
+def _split_comments(text):
+    """Takes the HTML comments out, wherever they are. Returns (text without them, [comment, ...])."""
+    comments = [match.group(0) for match in _COMMENT_RE.finditer(text)]
+    if comments:
+        text = re.sub(r"\n{3,}", "\n\n", _COMMENT_RE.sub("", text))
+    return text, comments
+
+
+def page_path(markdown):
+    """The path of the recipe's own page, or None. Follows parse_page_settings in lambda/lambda_function.py."""
+    for comment in _COMMENT_RE.findall(markdown):
+        try:
+            settings = json.loads(comment.strip().strip("-").strip())
+        except ValueError:
+            continue
+        path = settings.get("path") if isinstance(settings, dict) else None
+        if isinstance(path, str) and _PATH_RE.fullmatch(path):
+            return path
+    return None
 
 
 def _check_title(line, problems):
@@ -108,8 +135,14 @@ def parse(markdown):
         raise RecipeError("too_long", f"The recipe must be at most {MAX_MARKDOWN_LENGTH} characters.")
 
     text = unicodedata.normalize("NFC", markdown.lstrip("\ufeff"))
+    text = "\n".join(line.rstrip() for line in text.splitlines())
+    text, comments = _split_comments(text)
+    if not text.strip():
+        raise RecipeError("empty", "The recipe has nothing in it except a comment.")
     lines = [line.rstrip() for line in text.strip().splitlines()]
     problems = []
+    if "<!--" in text:
+        problems.append("There is an HTML comment that is never closed with '-->'.")
     title = _check_title(lines[0], problems)
     body, found = _split_footer(lines[1:])
 
@@ -173,7 +206,7 @@ def parse(markdown):
     if link:
         footer.append(f"Link: {link}")
     footer.append(f"Tags: {', '.join(tags)}")
-    content = "\n".join(body).strip("\n")
+    content = "\n\n".join([*comments, "\n".join(body).strip("\n")])
     return title, category, f"# {title}\n\n{content}\n\n" + "\n\n".join(footer) + "\n"
 
 
@@ -275,7 +308,7 @@ def upload(markdown):
 
 def _current_title(markdown, name):
     """The title as the site shows it. A few old recipes have a title that differs from the file name."""
-    lines = markdown.lstrip("\ufeff").strip().splitlines()
+    lines = _split_comments(markdown.lstrip("\ufeff"))[0].strip().splitlines()
     return _check_title(lines[0], []) or name.removesuffix(".md") if lines else name.removesuffix(".md")
 
 
@@ -335,6 +368,13 @@ def update(name, markdown, version):
             "renamed",
             f"Not saved: recipes can't be renamed here. Keep the first line as '# {current_title}', and tell the "
             "user the title can't be changed this way.",
+        )
+    path = page_path(current.decode("utf-8"))
+    if path and not page_path(normalized):
+        raise RecipeError(
+            "page_lost",
+            f"Not saved: this recipe has its own page, /{path}/, and the edit would delete it. Copy the "
+            "'<!-- { ... } -->' comment under the title from get_recipe exactly.",
         )
     new = normalized.encode("utf-8")
     result = {
