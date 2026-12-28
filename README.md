@@ -7,6 +7,7 @@ There is one lambda function here (`lambda/`), that will generate these from the
 - `index.html`, with only the title of each recipe. The browser fetches a recipe's markdown file and formats it (`s3/js/recipe-tools.js`) when its card is opened
 - `search-index.json`, the words in each recipe, so that search finds ingredients too
 - `<path>/index.html`, a full page for each recipe that asks for one, from `lambda/recipe_page.html`
+- `sitemap.xml`, which lists only those full pages, not the main page. `s3/robots.txt` points search engines to it
 
 ![markdown files are fed into the lambda, which generates the index.html file](flow.png)
 

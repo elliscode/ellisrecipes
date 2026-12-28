@@ -16,6 +16,7 @@ PROCESSING_FILE_NAME = '.processing'
 # The paths of the recipe pages written by the last run, so that pages no longer wanted can be deleted.
 PAGES_FILE_NAME = '.pages'
 SEARCH_INDEX_FILE_NAME = 'search-index.json'
+SITEMAP_FILE_NAME = 'sitemap.xml'
 # Folders of the site itself, which a recipe page must not be written into.
 RESERVED_PATHS = ('css', 'js', 'img', 'markdown', 'blog', 'mcp-inbox')
 COMMENT_RE = re.compile(r'<!--(.*?)-->', re.DOTALL)
@@ -89,6 +90,7 @@ def generate_index():
     print(f'Finished fetching all files from the {BUCKET_NAME}/markdown/ directory!')
     
     generate_pages(recipes)
+    generate_sitemap(recipes)
     search_index_url = generate_search_index(recipes)
 
     for recipe in recipes:
@@ -294,6 +296,21 @@ def generate_pages(recipes):
             s3.put_object(Bucket=BUCKET_NAME, Key=PAGES_FILE_NAME, Body=json.dumps(paths).encode('utf-8'))
     except ClientError as e:
         print(f'ERROR: could not clean up old pages: {e}')
+
+
+def generate_sitemap(recipes):
+    """Lists the recipe pages for search engines. The main page is left out on purpose."""
+    body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    for recipe in recipes:
+        if recipe['page']:
+            body += f'  <url><loc>{SITE_URL}/{recipe["page"]["path"]}/</loc></url>\n'
+    body += '</urlset>\n'
+    try:
+        s3.put_object(
+            Bucket=BUCKET_NAME, Key=SITEMAP_FILE_NAME, Body=body.encode('utf-8'), ContentType='application/xml'
+        )
+    except ClientError as e:
+        print(f'ERROR: could not write {SITEMAP_FILE_NAME}: {e}')
 
 
 def render_page(recipe):

@@ -52,5 +52,5 @@ if $s3; then
         echo "Nothing was synced";
         exit 1;
     fi
-    aws s3 sync s3 s3://daniel-townsend-ellisrecipes --exclude "*env.js" --exclude "*index.html" --exclude "search-index.json" --exclude ".pages" --exclude "*.DS_Store" --exclude "mcp-inbox/*" --delete
+    aws s3 sync s3 s3://daniel-townsend-ellisrecipes --exclude "*env.js" --exclude "*index.html" --exclude "search-index.json" --exclude "sitemap.xml" --exclude ".pages" --exclude "*.DS_Store" --exclude "mcp-inbox/*" --delete
 fi

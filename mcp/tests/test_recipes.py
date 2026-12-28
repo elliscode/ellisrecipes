@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
 
 from botocore.exceptions import ClientError
 
@@ -375,7 +376,7 @@ class GeneratorRebuildTest(unittest.TestCase):
 
     def test_builds_once_when_nothing_changes(self):
         self.run_handler()
-        self.assertEqual(self.s3.puts, [".processing", "search-index.json", "index.html"])
+        self.assertEqual(self.s3.puts, [".processing", "sitemap.xml", "search-index.json", "index.html"])
         self.assertNotIn(".processing", self.s3.objects)
 
     def test_builds_again_when_a_recipe_is_edited_during_the_build(self):
@@ -386,7 +387,7 @@ class GeneratorRebuildTest(unittest.TestCase):
 
         self.s3.before_put = edit
         self.run_handler()
-        self.assertEqual(self.s3.puts, [".processing"] + ["search-index.json", "index.html"] * 2)
+        self.assertEqual(self.s3.puts, [".processing"] + ["sitemap.xml", "search-index.json", "index.html"] * 2)
         self.assertIn(b" 25 ", self.s3.objects["search-index.json"])
 
     def test_a_failed_build_does_not_block_later_ones(self):
@@ -475,6 +476,14 @@ class GeneratorPagesTest(unittest.TestCase):
         self.add("")
         self.build()
         self.assertEqual(self.pages(), ["handmade/index.html"])
+
+    def test_sitemap_only_lists_recipe_pages(self):
+        self.add('<!-- {"path": "meatballs"} -->')
+        self.add("", "Apples")
+        self.build()
+        sitemap = ElementTree.fromstring(self.s3.objects["sitemap.xml"])
+        self.assertEqual([url.text for url in sitemap.findall("./{*}url/{*}loc")], ["https://recipes.elliscode.com/meatballs/"])
+        self.assertIn("/sitemap.xml", pathlib.Path(REPO, "s3", "robots.txt").read_text())
 
     def test_page_contents(self):
         self.s3.objects["blog/meatballs.md"] = (

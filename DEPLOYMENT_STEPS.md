@@ -262,6 +262,7 @@ Do these in order. The new site depends on step 1, so don't deploy before it.
            "arn:aws:s3:::daniel-townsend-ellisrecipes/index.html",
            "arn:aws:s3:::daniel-townsend-ellisrecipes/*/index.html",
            "arn:aws:s3:::daniel-townsend-ellisrecipes/search-index.json",
+           "arn:aws:s3:::daniel-townsend-ellisrecipes/sitemap.xml",
            "arn:aws:s3:::daniel-townsend-ellisrecipes/.pages",
            "arn:aws:s3:::daniel-townsend-ellisrecipes/.processing"
          ]
