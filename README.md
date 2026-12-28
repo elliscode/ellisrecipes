@@ -37,6 +37,20 @@ Add a comment with JSON in it under the recipe's title. Only `path` is required:
 - file names are case-sensitive
 - `time` and `calories` are also given to Google, for its recipe results. Write the time like `45 minutes` or `2 hours 30 minutes`, and the calories per serving. Google only gets this data if the recipe has an `image`
 
+## Preparing the photo
+
+This turns a phone photo (HEIC or JPG) into the right size and removes its location. It needs ImageMagick (`brew install imagemagick`). Run it from the root of the repo, with your own file names:
+
+```
+magick ~/Downloads/IMG_1234.HEIC -auto-orient -resize 1920x1008^ -gravity center -crop 1920x1008+0+0 +repage -profile "/System/Library/ColorSync/Profiles/sRGB Profile.icc" -strip -quality 80 s3/img/my-recipe.jpg
+```
+
+- It keeps the middle of the photo. If the food is too high or low in the result, change the last number of `+0+0`: `+0-40` keeps a part 40 pixels higher up, and `+0+40` one 40 pixels lower
+- If the file is over 300 KB, lower the `80`
+- Wide screens also cut off some of the top and bottom, so leave space around the food when taking the photo
+
+## About the author
+
 The "About the author" text at the bottom of every page is in `lambda/recipe_page.html`, and its photo is `s3/img/ellis.jpg`.
 
 # Preview
