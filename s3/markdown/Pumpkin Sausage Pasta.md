@@ -1,4 +1,4 @@
-# Creamy Pumpkin Sausage Pasta
+# Pumpkin Sausage Pasta
 
 ## Ingredients
 ### For the pasta and sauce
