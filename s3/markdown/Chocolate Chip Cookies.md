@@ -2,17 +2,16 @@
 
 ## Ingredients
 
-- `240` g ap flour
+- `240` g all-purpose flour
 - `1/2` tsp baking soda
 - `1/2` tsp salt
 - `1.5` stick butter
 - `200` g brown sugar
 - `100` g white sugar
 - `1` tsp vanilla extract
-- `1` tsp vanilla extract
 - `1` egg
 - `1` egg yolk
-- `373` g semisweet chocolate chips, plus more for tri chipping
+- `373` g semisweet chocolate chips
 
 ## Instructions
 
