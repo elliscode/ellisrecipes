@@ -521,6 +521,9 @@ main section li {
     body {
         font-size: 12pt;
     }
+    main {
+        padding-bottom: 0; /* if only this space didn't fit, Chrome moved the ingredients and directions to the next page */
+    }
     h1 {
         font-size: 28pt;
     }
